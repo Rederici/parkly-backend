@@ -7,7 +7,12 @@ authors = [
     { name = "Ivan Scheglov", email = "me@rederici.dev" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "fastapi>=0.143.0",
+    "pydantic>=2.13.5",
+    "pydantic-settings>=2.15.0",
+    "uvicorn>=0.54.0",
+]
 
 
 [build-system]
