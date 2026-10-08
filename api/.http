@@ -1,0 +1,17 @@
+
+### Valhalla status
+GET {{baseUrl}}/status
+
+
+### Get route
+GET {{baseUrl}}/route
+
+{
+  "locations": [
+    {"lat": 55.7558, "lon": 37.6173},
+    {"lat": 54.1931, "lon": 37.6173}
+  ],
+  "costing": "auto",
+  "units": "kilometers",
+  "shape_format": "geojson"
+}

@@ -1,0 +1,28 @@
+name: valhalla
+services:
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:3.9.0
+    networks:
+      - parkly-network
+    ports:
+      - "8002:8002"
+    environment:
+      tile_urls: https://download.geofabrik.de/russia/central-fed-district-latest.osm.pbf
+      server_threads: 2
+      serve_tiles: "True"
+      use_tiles_ignore_pbf: "False"
+      build_tar: "True"
+      build_elevation: "False"
+      build_admins: "False"
+      build_time_zones: "False"
+      build_transit: "False"
+      force_rebuild: "False"
+    volumes:
+      - valhalla_data:/custom_files
+    restart: unless-stopped
+
+networks:
+  parkly-network:
+
+volumes:
+  valhalla_data:

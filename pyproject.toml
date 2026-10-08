@@ -1,0 +1,15 @@
+[project]
+name = "parkly"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Ivan Scheglov", email = "me@rederici.dev" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"
