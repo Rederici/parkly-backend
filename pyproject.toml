@@ -10,19 +10,52 @@ requires-python = ">=3.14"
 dependencies = [
     "asyncpg>=0.32.0",
     "fastapi>=0.143.0",
+    "geojson-pydantic==2.2.0",
+    "httpx>=0.28.1",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "sqlalchemy>=2.1.4",
     "uvicorn>=0.54.0",
 ]
 
+[dependency-groups]
+dev = [
+    "alembic>=1.20.0",
+    "psycopg[binary]>=3.3.6",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "pytest-cov>=7.1.0",
+    "testcontainers>=4.15.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
 build-backend = "uv_build"
 
-[dependency-groups]
-dev = [
-    "alembic>=1.20.0",
-    "psycopg[binary]>=3.3.6",
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = ["src"]
+testpaths = ["tests/"]
+addopts = "-q --strict-markers --import-mode=importlib -m 'not integration'"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = [
+    "integration: тесты с реальной Valhalla в testcontainers (нужен Docker)",
 ]
+
+[tool.coverage.run]
+source = ["src/"]
+omit = ["tests/", "migrations/"]
+
+[tool.coverage.report]
+omit = ["tests/", "migrations/"]

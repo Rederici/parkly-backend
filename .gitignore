@@ -42,6 +42,8 @@ logs/
 .coverage
 coverage.xml
 htmlcov/
+tests/data/.valhalla-cache/
+tests/data/*.osm.pbf
 
 # Env
 *.env
