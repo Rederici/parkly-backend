@@ -52,3 +52,7 @@ htmlcov/
 .cache/
 output/
 *.bak/
+
+# Raw data 
+data/raw/
+*.sha256
