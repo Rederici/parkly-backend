@@ -14,13 +14,13 @@ from tqdm import tqdm
 
 load_dotenv()
 
-# Настраиваем логирование: INFO для наших сообщений, но WARNING для httpx, чтобы не ломать tqdm
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 API_BASE_URL = "https://apidata.mos.ru/v1"
 DATASET_ID = 623
+API_URL = f"{API_BASE_URL}/features/{DATASET_ID}"
 API_KEY = os.getenv("moscow_data_key")
 CHUNK_SIZE = 64 * 1024
 MAX_RETRIES = 3
@@ -52,32 +52,40 @@ def save_checksum(file_path: Path, checksum: str) -> None:
 )
 def download_all_records() -> bytes:
     if not API_KEY:
-        raise ValueError("API ключ не найден. Укажите moscow_data_key в .env файле")
+        raise ValueError("API ключ не найден. Укажите DATA_MOS_API_KEY в .env файле")
     
-    rows_url = f"{API_BASE_URL}/datasets/{DATASET_ID}/rows"
-    all_records = []
+    all_features = []
     skip = 0
     
-    with tqdm(desc="Загрузка записей", unit=" записей") as pbar:
+    with tqdm(desc="Загрузка записей", unit=" объектов") as pbar:
         while True:
             params = {"$top": BATCH_SIZE, "$skip": skip, "api_key": API_KEY}
             
-            response = httpx.get(rows_url, params=params, timeout=API_TIMEOUT)
+            response = httpx.get(API_URL, params=params, timeout=API_TIMEOUT)
             response.raise_for_status()
-            data = response.json()
+            response_data = response.json()
             
-            if not data:
+            # извлекаем массив features
+            features = response_data.get("features", [])
+            
+            if not features:
                 break
             
-            all_records.extend(data)
-            pbar.update(len(data))
+            all_features.extend(features)
+            pbar.update(len(features))
             
-            if len(data) < BATCH_SIZE:
+            if len(features) < BATCH_SIZE:
                 break
             
             skip += BATCH_SIZE
     
-    return json.dumps(all_records, ensure_ascii=False, indent=2).encode("utf-8")
+    # создание geojson
+    geojson_output = {
+        "type": "FeatureCollection",
+        "features": all_features
+    }
+    
+    return json.dumps(geojson_output, ensure_ascii=False, indent=2).encode("utf-8")
 
 
 def download_from_api(output_path: Path) -> str:
