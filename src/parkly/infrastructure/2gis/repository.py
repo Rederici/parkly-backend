@@ -1,6 +1,4 @@
-from typing import Any
-
-from shared.two_gis.client import TwoGisClient
+from parkly.shared import TwoGisClient
 
 
 class TwoGisRepository:
