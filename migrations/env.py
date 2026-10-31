@@ -3,7 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from parkly.config import Config
+from parkly.core.settings import Config
 from parkly.models import Base
 
 # this is the Alembic Config object, which provides

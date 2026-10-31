@@ -15,10 +15,3 @@ docker run --rm -v "${PWD}:/data" --entrypoint osmium iboates/osmium extract -b 
 
 Первый запуск строит граф, результат кэшируется в
 `tests/data/.valhalla-cache/` и переиспользуется, пока PBF не изменится.
-
-Добавьте в `.gitignore`:
-
-```
-tests/data/.valhalla-cache/
-tests/data/*.osm.pbf
-```

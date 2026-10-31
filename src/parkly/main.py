@@ -1,11 +1,11 @@
 import uvicorn
 from fastapi import FastAPI, HTTPException
 
-from parkly.api.v1.api import api_router as v1_router
-from parkly.api.v1.parking import router as parking_router
-from parkly.shared.exceptions import AppError
-from parkly.shared.http.exceptions import base_error_handler, create_error_handler
-from parkly.shared.http.schemas import ErrorResponse
+from parkly.api.health import router as health_router
+from parkly.api.router import api_router
+from parkly.core.exceptions import AppError
+from parkly.core.http.exceptions import base_error_handler, create_error_handler
+from parkly.core.http.schemas import ErrorResponse
 
 app = FastAPI(
     title="Parkly API",
@@ -20,12 +20,8 @@ app = FastAPI(
     },
 )
 
-# Основной префикс API v1
-app.include_router(v1_router, prefix="/api/v1")
-# Корневой маршрутизатор для обратной совместимости (healthcheck, прямые вызовы)
-app.include_router(v1_router)
-
-app.include_router(parking_router)
+app.include_router(health_router)
+app.include_router(api_router)
 
 if __name__ == "__main__":
     uvicorn.run(app, host="localhost", port=8000)

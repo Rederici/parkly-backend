@@ -2,8 +2,17 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from parkly.config import config
+from parkly.core.settings import config
 from parkly.main import app
+
+INTEGRATION_FIXTURES = {"valhalla_url"}
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        if INTEGRATION_FIXTURES & set(item.fixturenames):  # pyright: ignore[reportAttributeAccessIssue]
+            item.add_marker(pytest.mark.integration)
 
 
 @pytest.fixture(autouse=True)
