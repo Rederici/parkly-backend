@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from parkly.config import config
 
@@ -23,9 +23,9 @@ class DBManager:
             try:
                 yield connection
                 await connection.commit()
-            except Exception as e:
+            except Exception:
                 await connection.rollback()
-                raise e
+                raise
 
     @asynccontextmanager
     async def session(self):
@@ -33,9 +33,9 @@ class DBManager:
             try:
                 yield session
                 await session.commit()
-            except Exception as e:
+            except Exception:
                 await session.rollback()
-                raise e
+                raise
 
 
 db_manager = DBManager(url=config.DATABASE_URL_asyncpg)

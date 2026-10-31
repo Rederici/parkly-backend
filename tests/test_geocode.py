@@ -1,5 +1,6 @@
 import pytest
 import respx
+
 from parkly.config import config
 
 
@@ -24,9 +25,7 @@ async def test_geocode_direct(async_client):
         },
     }
 
-    respx.get(f"{config.dgis_api_base_url}/3.0/items/geocode").respond(
-        status_code=200, json=mock_2gis_response
-    )
+    respx.get(f"{config.dgis_api_base_url}/3.0/items/geocode").respond(status_code=200, json=mock_2gis_response)
 
     response = await async_client.get("/api/v1/geocode?q=Москва, Красная площадь 1")
     assert response.status_code == 200
@@ -57,9 +56,7 @@ async def test_geocode_reverse(async_client):
         },
     }
 
-    respx.get(f"{config.dgis_api_base_url}/3.0/items/geocode").respond(
-        status_code=200, json=mock_2gis_response
-    )
+    respx.get(f"{config.dgis_api_base_url}/3.0/items/geocode").respond(status_code=200, json=mock_2gis_response)
 
     response = await async_client.get("/api/v1/geocode?lat=55.7539&lon=37.6208")
     assert response.status_code == 200

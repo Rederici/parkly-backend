@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from decimal import Decimal
-from typing import List
 
 
 @dataclass
@@ -13,10 +12,10 @@ class Tariff:
     vehicle_type: str
     pricing_type: str  # тип тарифа: fixed, free, progressive
 
-    base_rate: Decimal = Decimal("0")  # параметры цены
+    base_rate: Decimal = Decimal(0)  # параметры цены
     first_hours_num: int = 0
-    first_hours_price: Decimal = Decimal("0")
-    following_hours_price: Decimal = Decimal("0")
+    first_hours_price: Decimal = Decimal(0)
+    following_hours_price: Decimal = Decimal(0)
 
 
 def get_day_type(dt: datetime) -> str:  # определяет будний день или выходной
@@ -30,7 +29,7 @@ def is_time_in_range(check_time: time, start: time, end: time) -> bool:  # по�
 
 
 def find_applicable_tariff(  # находим один конкретный тариф, который действует в указанный момент времени
-    tariffs: List[Tariff],  # для нужной парковки и типа машины
+    tariffs: list[Tariff],  # для нужной парковки и типа машины
     parking_id: int,
     moment: datetime,
     vehicle_type: str,
@@ -73,7 +72,7 @@ def calculate_segment_cost(tariff: Tariff, duration_minutes: int) -> Decimal:  #
     # принимает тариф и временной отрезок, который входит в тариф
     # возвращает сумму
     duration_hours = Decimal(duration_minutes) / Decimal(
-        "60"
+        60
     )  # переводим минуты в часы, потому что стоимость указана рубль/час
 
     if tariff.pricing_type == "free":  # бесплатный тариф
@@ -86,7 +85,7 @@ def calculate_segment_cost(tariff: Tariff, duration_minutes: int) -> Decimal:  #
         first_hours_limit = Decimal(str(tariff.first_hours_num))  # берем кол-во первых часов с первой ставкой
         first_part = min(duration_hours, first_hours_limit)  # определяем сколько времени оплачиваем по первой ставке
         remaining_part = max(
-            Decimal("0"), duration_hours - first_hours_limit
+            Decimal(0), duration_hours - first_hours_limit
         )  # вычисляем часы после лимита отрицательный остаток = 0
 
         cost = (
@@ -102,7 +101,7 @@ def calculate_parking_cost(  # расчет полной стоимости па
     arrival_time: datetime,
     departure_time: datetime,
     vehicle_type: str,
-    tariffs: List[Tariff],
+    tariffs: list[Tariff],
 ) -> Decimal:
     if departure_time <= arrival_time:  # защита от неправильного интервала времени: выезд раньше въезда
         raise ValueError("departure_time должен быть больше arrival_time")
@@ -127,7 +126,7 @@ def calculate_parking_cost(  # расчет полной стоимости па
     return total_cost.quantize(Decimal("0.01"))
 
 
-def build_demo_tariffs() -> List[Tariff]:  # Создаёт и возвращает список тарифных правил
+def build_demo_tariffs() -> list[Tariff]:  # Создаёт и возвращает список тарифных правил
     return [
         Tariff(  # Для парковки 1, в будние дни, для автомобиля, действует фиксированный тариф 40 рублей в час
             parking_id=1,
@@ -136,7 +135,7 @@ def build_demo_tariffs() -> List[Tariff]:  # Создаёт и возвраща�
             end_time=time(0, 0),
             vehicle_type="car",
             pricing_type="fixed",
-            base_rate=Decimal("40"),
+            base_rate=Decimal(40),
         ),
         Tariff(  # На парковке 1 по выходным автомобиль стоит бесплатно весь день
             parking_id=1,
@@ -153,7 +152,7 @@ def build_demo_tariffs() -> List[Tariff]:  # Создаёт и возвраща�
             end_time=time(20, 0),
             vehicle_type="car",
             pricing_type="fixed",
-            base_rate=Decimal("600"),
+            base_rate=Decimal(600),
         ),
         Tariff(
             parking_id=2,  # На парковке 2 в будни с 20 до 8 парковка бесплатна
@@ -179,8 +178,8 @@ def build_demo_tariffs() -> List[Tariff]:  # Создаёт и возвраща�
             vehicle_type="car",
             pricing_type="progressive",
             first_hours_num=2,
-            first_hours_price=Decimal("120"),
-            following_hours_price=Decimal("240"),
+            first_hours_price=Decimal(120),
+            following_hours_price=Decimal(240),
         ),
         Tariff(  # На парковке 3 по выходным парковка бесплатна весь день
             parking_id=3,

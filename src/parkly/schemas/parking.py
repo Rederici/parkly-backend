@@ -8,7 +8,7 @@ class Parking(BaseModel):
         default=None,
         description="Адрес парковки",
     )
-    point: "ParkingPoint" = Field(description="Координаты парковки")
+    point: ParkingPoint = Field(description="Координаты парковки")
     is_paid: bool | None = Field(
         default=None,
         description="Признак платной парковки, если известен",

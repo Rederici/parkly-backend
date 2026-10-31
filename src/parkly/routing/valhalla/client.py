@@ -43,9 +43,7 @@ def _point(p: LatLon) -> dict[str, float]:
 
 def _parse_route(data: dict[str, Any]) -> Route:
     trip = data["trip"]
-    geometry = tuple(
-        point for leg in trip["legs"] for point in decode_polyline6(leg["shape"])
-    )
+    geometry = tuple(point for leg in trip["legs"] for point in decode_polyline6(leg["shape"]))
     summary = trip["summary"]
     return Route(
         duration=timedelta(seconds=float(summary["time"])),
@@ -205,9 +203,7 @@ class ValhallaHttpClient:
             raise EngineUnavailable(f"Движок недоступен: {exc!r}") from exc
 
         if response.status_code >= 500:
-            raise EngineUnavailable(
-                f"Движок вернул {response.status_code}: {response.text[:200]}"
-            )
+            raise EngineUnavailable(f"Движок вернул {response.status_code}: {response.text[:200]}")
         if response.status_code >= 400:
             self._raise_client_error(response)
         return response.json()

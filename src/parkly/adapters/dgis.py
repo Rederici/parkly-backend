@@ -1,14 +1,15 @@
 from typing import Any
+
 import httpx
 from fastapi import HTTPException, status
 
 from parkly.config import config
 from parkly.schemas.geo import (
+    GeocodeItem,
+    GeocodeResponse,
     Point,
     SuggestItem,
     SuggestResponse,
-    GeocodeItem,
-    GeocodeResponse,
 )
 from parkly.utils.logger import logger
 
@@ -42,19 +43,11 @@ class DgisAdapter:
 
     @property
     def default_region_id(self) -> int:
-        return (
-            self._default_region_id
-            if self._default_region_id is not None
-            else config.dgis_default_region_id
-        )
+        return self._default_region_id if self._default_region_id is not None else config.dgis_default_region_id
 
     @property
     def timeout(self) -> float:
-        return (
-            self._timeout
-            if self._timeout is not None
-            else config.dgis_timeout_seconds
-        )
+        return self._timeout if self._timeout is not None else config.dgis_timeout_seconds
 
     def _ensure_api_key(self) -> None:
         if not self.api_key:

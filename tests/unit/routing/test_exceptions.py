@@ -7,18 +7,14 @@ SPECIFIC_ERRORS = [EngineUnavailable, NoRouteFound]
 
 class TestHierarchy:
     @pytest.mark.parametrize("error", SPECIFIC_ERRORS)
-    def test_specific_errors_are_routing_errors(
-        self, error: type[RoutingError]
-    ) -> None:
+    def test_specific_errors_are_routing_errors(self, error: type[RoutingError]) -> None:
         assert issubclass(error, RoutingError)
 
     def test_routing_error_is_a_regular_exception(self) -> None:
         assert issubclass(RoutingError, Exception)
 
     @pytest.mark.parametrize("error", SPECIFIC_ERRORS)
-    def test_base_class_catches_every_specific_error(
-        self, error: type[RoutingError]
-    ) -> None:
+    def test_base_class_catches_every_specific_error(self, error: type[RoutingError]) -> None:
         with pytest.raises(RoutingError):
             raise error("details")
 
@@ -35,9 +31,7 @@ class TestHierarchy:
 
 class TestDefaultMessages:
     @pytest.mark.parametrize("error", [RoutingError, *SPECIFIC_ERRORS])
-    def test_every_error_has_a_non_empty_default_message(
-        self, error: type[RoutingError]
-    ) -> None:
+    def test_every_error_has_a_non_empty_default_message(self, error: type[RoutingError]) -> None:
         assert isinstance(error.message, str)
         assert error.message
 

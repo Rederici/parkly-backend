@@ -9,7 +9,12 @@ from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import (
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 from tqdm import tqdm
 
 load_dotenv()
@@ -53,63 +58,57 @@ def save_checksum(file_path: Path, checksum: str) -> None:
 def download_all_records() -> bytes:
     if not API_KEY:
         raise ValueError("API ключ не найден. Укажите DATA_MOS_API_KEY в .env файле")
-    
+
     all_features = []
     skip = 0
-    
+
     with tqdm(desc="Загрузка записей", unit=" объектов") as pbar:
         while True:
             params = {"$top": BATCH_SIZE, "$skip": skip, "api_key": API_KEY}
-            
+
             response = httpx.get(API_URL, params=params, timeout=API_TIMEOUT)
             response.raise_for_status()
             response_data = response.json()
-            
+
             # извлекаем массив features
             features = response_data.get("features", [])
-            
+
             if not features:
                 break
-            
+
             all_features.extend(features)
             pbar.update(len(features))
-            
+
             if len(features) < BATCH_SIZE:
                 break
-            
+
             skip += BATCH_SIZE
-    
+
     # создание geojson
-    geojson_output = {
-        "type": "FeatureCollection",
-        "features": all_features
-    }
-    
+    geojson_output = {"type": "FeatureCollection", "features": all_features}
+
     return json.dumps(geojson_output, ensure_ascii=False, indent=2).encode("utf-8")
 
 
 def download_from_api(output_path: Path) -> str:
     json_bytes = download_all_records()
-    
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    
+
     # создание временного файла
-    tmp_fd, tmp_path = tempfile.mkstemp(
-        dir=output_path.parent, 
-        suffix=".tmp"
-    )
-    
+    tmp_fd, tmp_path = tempfile.mkstemp(dir=output_path.parent, suffix=".tmp")
+
     try:
         os.write(tmp_fd, json_bytes)
         os.fsync(tmp_fd)
-        os.close(tmp_fd)  
-        
+        os.close(tmp_fd)
+
         Path(tmp_path).replace(output_path)
     except Exception:
         os.close(tmp_fd) if tmp_fd else None
         Path(tmp_path).unlink(missing_ok=True)
         raise
-    
+
     return compute_sha256(output_path)
 
 
@@ -121,23 +120,20 @@ def copy_from_local(source_path: Path, output_path: Path) -> str:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     source_checksum = compute_sha256(source_path)
     file_size = source_path.stat().st_size
-    
+
     # создаем временный файл
-    tmp_fd, tmp_path = tempfile.mkstemp(
-        dir=output_path.parent, 
-        suffix=".tmp"
-    )
-    
+    tmp_fd, tmp_path = tempfile.mkstemp(dir=output_path.parent, suffix=".tmp")
+
     try:
         with open(source_path, "rb") as src:
             while chunk := src.read(CHUNK_SIZE):
                 os.write(tmp_fd, chunk)
-                if 'pbar' in locals():
+                if "pbar" in locals():
                     pbar.update(len(chunk))
-        
+
         os.fsync(tmp_fd)
-        os.close(tmp_fd) 
-        
+        os.close(tmp_fd)
+
         Path(tmp_path).replace(output_path)
     except Exception:
         os.close(tmp_fd) if tmp_fd else None
@@ -149,13 +145,9 @@ def copy_from_local(source_path: Path, output_path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Загрузчик данных парковок")
-    parser.add_argument(
-        "--source", choices=["file", "api"], required=True, help="Источник данных"
-    )
+    parser.add_argument("--source", choices=["file", "api"], required=True, help="Источник данных")
     parser.add_argument("--path", type=Path, help="Путь к локальному файлу (для --source file)")
-    parser.add_argument(
-        "--output", type=Path, default=Path("data/raw/parkings.json"), help="Целевой путь"
-    )
+    parser.add_argument("--output", type=Path, default=Path("data/raw/parkings.json"), help="Целевой путь")
     parser.add_argument("--force", action="store_true", help="Перезаписать существующий файл")
 
     args = parser.parse_args()

@@ -1,6 +1,7 @@
+import httpx
 import pytest
 import pytest_asyncio
-import httpx
+
 from parkly.config import config
 from parkly.main import app
 

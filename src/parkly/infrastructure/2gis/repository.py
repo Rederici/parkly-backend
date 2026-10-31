@@ -1,4 +1,4 @@
-from parkly.shared import TwoGisClient
+from parkly.shared.dgis import TwoGisClient
 
 
 class TwoGisRepository:

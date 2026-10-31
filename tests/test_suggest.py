@@ -1,5 +1,6 @@
 import pytest
 import respx
+
 from parkly.config import config
 
 
@@ -30,9 +31,7 @@ async def test_suggest_success(async_client):
     }
 
     # Перехватываем HTTP-запрос к 2GIS и отдаём наш фиктивный ответ
-    route = respx.get(f"{config.dgis_api_base_url}/3.0/suggests").respond(
-        status_code=200, json=mock_2gis_response
-    )
+    route = respx.get(f"{config.dgis_api_base_url}/3.0/suggests").respond(status_code=200, json=mock_2gis_response)
 
     # Делаем реальный запрос к нашему FastAPI-эндпоинту
     response = await async_client.get("/api/v1/suggest?q=Тверская")

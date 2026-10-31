@@ -1,11 +1,15 @@
-import json
-import pytest
-from pathlib import Path
 import sys
+from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from scripts.parse_dataset import normalize_feature, is_parking_paid, extract_coordinates
+from scripts.parse_dataset import (
+    extract_coordinates,
+    is_parking_paid,
+    normalize_feature,
+)
 
 
 @pytest.fixture
@@ -14,7 +18,7 @@ def sample_feature_with_coords():
         "type": "Feature",
         "geometry": {
             "type": "MultiLineString",
-            "coordinates": [[[37.825735, 55.757824], [37.826719, 55.757689]]]
+            "coordinates": [[[37.825735, 55.757824], [37.826719, 55.757689]]],
         },
         "properties": {
             "attributes": {
@@ -30,15 +34,15 @@ def sample_feature_with_coords():
                 "Tariffs": [
                     {
                         "VehicleTypeForThisTariff": "Легковой автомобиль",
-                        "HourPrice": 40
+                        "HourPrice": 40,
                     },
                     {
                         "VehicleTypeForThisTariff": "Мотоцикл",
-                        "HourPrice": 0
-                    }
-                ]
+                        "HourPrice": 0,
+                    },
+                ],
             }
-        }
+        },
     }
 
 
@@ -48,7 +52,7 @@ def sample_feature_free():
         "type": "Feature",
         "geometry": {
             "type": "MultiLineString",
-            "coordinates": [[[37.590939, 55.695437]]]
+            "coordinates": [[[37.590939, 55.695437]]],
         },
         "properties": {
             "attributes": {
@@ -59,13 +63,10 @@ def sample_feature_free():
                 "CarCapacity": 18,
                 "ParkingZoneNumber": "4034",
                 "Tariffs": [
-                    {
-                        "VehicleTypeForThisTariff": "Легковой автомобиль",
-                        "HourPrice": 0
-                    }
-                ]
+                    {"VehicleTypeForThisTariff": "Легковой автомобиль", "HourPrice": 0},
+                ],
             }
-        }
+        },
     }
 
 
@@ -77,15 +78,15 @@ def sample_feature_no_coords():
         "properties": {
             "attributes": {
                 "global_id": 999999,
-                "ParkingName": "Парковка без координат"
-            }
-        }
+                "ParkingName": "Парковка без координат",
+            },
+        },
     }
 
 
 def test_normalize_feature_with_coords(sample_feature_with_coords):
     result = normalize_feature(sample_feature_with_coords)
-    
+
     assert result is not None
     assert result["global_id"] == 2755298624
     assert result["name"] == "Парковка №4046 (157)"
@@ -99,21 +100,21 @@ def test_normalize_feature_with_coords(sample_feature_with_coords):
 
 def test_normalize_feature_free_parking(sample_feature_free):
     result = normalize_feature(sample_feature_free)
-    
+
     assert result is not None
     assert result["is_paid"] is False
 
 
 def test_normalize_feature_no_coords(sample_feature_no_coords):
     result = normalize_feature(sample_feature_no_coords)
-    
+
     assert result is None
 
 
 def test_extract_coordinates_valid():
     geometry = {
         "type": "MultiLineString",
-        "coordinates": [[[37.5, 55.5], [37.6, 55.6]]]
+        "coordinates": [[[37.5, 55.5], [37.6, 55.6]]],
     }
     result = extract_coordinates(geometry)
     assert result == (37.5, 55.5)
@@ -127,24 +128,34 @@ def test_extract_coordinates_empty():
 
 def test_is_parking_paid_with_paid_tariff():
     tariffs = [
-        {"VehicleTypeForThisTariff": "Легковой автомобиль", "HourPrice": 60}
+        {
+            "VehicleTypeForThisTariff": "Легковой автомобиль",
+            "HourPrice": 60,
+        }
     ]
     assert is_parking_paid(tariffs) is True
 
 
 def test_is_parking_paid_free():
     tariffs = [
-        {"VehicleTypeForThisTariff": "Легковой автомобиль", "HourPrice": 0}
+        {
+            "VehicleTypeForThisTariff": "Легковой автомобиль",
+            "HourPrice": 0,
+        }
     ]
     assert is_parking_paid(tariffs) is False
 
 
 def test_is_parking_paid_empty():
     assert is_parking_paid([]) is False
-    
+
+
 def test_is_parking_paid_with_null_hour_price():
     tariffs = [
-        {"VehicleTypeForThisTariff": "Легковой автомобиль", "HourPrice": None}
+        {
+            "VehicleTypeForThisTariff": "Легковой автомобиль",
+            "HourPrice": None,
+        }
     ]
     assert is_parking_paid(tariffs) is False
 

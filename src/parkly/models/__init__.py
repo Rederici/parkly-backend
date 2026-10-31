@@ -1,1 +1,1 @@
-from parkly.models.base import Base
+from parkly.models.base import Base as Base

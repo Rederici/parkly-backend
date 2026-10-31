@@ -13,7 +13,7 @@ tariffs = [
         end_time=time(0, 0),
         vehicle_type="car",
         pricing_type="fixed",
-        base_rate=Decimal("40"),
+        base_rate=Decimal(40),
     ),
     Tariff(
         parking_id=1,
@@ -30,7 +30,7 @@ tariffs = [
         end_time=time(20, 0),
         vehicle_type="car",
         pricing_type="fixed",
-        base_rate=Decimal("600"),
+        base_rate=Decimal(600),
     ),
     Tariff(
         parking_id=2,
@@ -56,8 +56,8 @@ tariffs = [
         vehicle_type="car",
         pricing_type="progressive",
         first_hours_num=2,
-        first_hours_price=Decimal("120"),
-        following_hours_price=Decimal("240"),
+        first_hours_price=Decimal(120),
+        following_hours_price=Decimal(240),
     ),
     Tariff(
         parking_id=3,

@@ -27,5 +27,5 @@ app.include_router(v1_router)
 
 app.include_router(parking_router)
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     uvicorn.run(app, host="localhost", port=8000)
