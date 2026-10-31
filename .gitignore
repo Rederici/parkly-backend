@@ -55,6 +55,6 @@ tests/data/*.osm.pbf
 output/
 *.bak/
 
-# Raw data 
-data/raw/
+# Data 
+data/
 *.sha256
