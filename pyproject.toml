@@ -33,6 +33,7 @@ dev = [
     "tenacity>=9.2.1",
     "tqdm>=4.70.1",
     "dotenv>=0.9.9",
+    "ruff>=0.17.3",
 ]
 
 [build-system]
@@ -68,9 +69,7 @@ testpaths = ["tests/"]
 addopts = "-q --strict-markers --import-mode=importlib -m 'not integration'"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-markers = [
-    "integration: тесты с реальной Valhalla в testcontainers (нужен Docker)",
-]
+markers = ["integration: requires Docker"]
 
 [tool.coverage.run]
 source = ["src/"]
