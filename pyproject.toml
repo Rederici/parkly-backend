@@ -10,18 +10,15 @@ requires-python = ">=3.14"
 dependencies = [
     "asyncpg>=0.32.0",
     "fastapi>=0.143.0",
-    "greenlet>=3.5.6",
+    "geojson-pydantic==2.2.0",
     "httpx>=0.28.1",
+    "greenlet>=3.5.6",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "sqlalchemy>=2.1.4",
     "uvicorn>=0.54.0",
+    "loguru>=0.7.3",
 ]
-
-
-[build-system]
-requires = ["uv_build>=0.12.13,<0.13.0"]
-build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
@@ -29,5 +26,54 @@ dev = [
     "psycopg[binary]>=3.3.6",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "pytest-cov>=7.1.0",
+    "testcontainers>=4.15.0",
     "respx>=0.23.1",
+    "basedpyright>=1.40.2",
+    "tenacity>=9.2.1",
+    "tqdm>=4.70.1",
+    "dotenv>=0.9.9",
+    "ruff>=0.17.3",
 ]
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "W",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+    "TID",
+    "ASYNC",
+]
+
+[tool.pyright]
+typeCheckingMode = "standard"
+include = ["src/", "tests/", "scripts/"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = ["src"]
+testpaths = ["tests/"]
+addopts = "-q --strict-markers --import-mode=importlib -m 'not integration'"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = ["integration: requires Docker"]
+
+[tool.coverage.run]
+source = ["src/"]
+omit = ["tests/", "migrations/"]
+
+[tool.coverage.report]
+omit = ["tests/", "migrations/"]
