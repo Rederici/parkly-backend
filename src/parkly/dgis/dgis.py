@@ -4,7 +4,6 @@ import httpx
 from fastapi import HTTPException, status
 
 from parkly.core.logger import logger
-from parkly.core.settings import config
 from parkly.geo.schemas import (
     GeocodeItem,
     GeocodeResponse,
@@ -23,34 +22,18 @@ class DgisAdapter:
 
     def __init__(
         self,
-        base_url: str | None = None,
-        api_key: str | None = None,
-        default_region_id: int | None = None,
-        timeout: float | None = None,
+        base_url: str,
+        api_key: str,
+        default_region_id: int,
+        timeout: float = 10,
     ):
         self._base_url = base_url
         self._api_key = api_key
         self._default_region_id = default_region_id
         self._timeout = timeout
 
-    @property
-    def base_url(self) -> str:
-        return (self._base_url or config.dgis_api_base_url).rstrip("/")
-
-    @property
-    def api_key(self) -> str:
-        return self._api_key if self._api_key is not None else config.dgis_api_key
-
-    @property
-    def default_region_id(self) -> int:
-        return self._default_region_id if self._default_region_id is not None else config.dgis_default_region_id
-
-    @property
-    def timeout(self) -> float:
-        return self._timeout if self._timeout is not None else config.dgis_timeout_seconds
-
     def _ensure_api_key(self) -> None:
-        if not self.api_key:
+        if not self._api_key:
             logger.error("2GIS API key is not configured in settings")
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -76,8 +59,8 @@ class DgisAdapter:
 
         params: dict[str, Any] = {
             "q": q,
-            "key": self.api_key,
-            "region_id": region_id or self.default_region_id,
+            "key": self._api_key,
+            "region_id": region_id or self._default_region_id,
             "fields": "items.point,items.address",
             "page_size": min(max(1, limit), 50),
             "locale": "ru_RU",
@@ -85,10 +68,10 @@ class DgisAdapter:
         if suggest_type:
             params["suggest_type"] = suggest_type
 
-        url = f"{self.base_url}/3.0/suggests"
+        url = f"{self._base_url}/3.0/suggests"
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self._timeout) as client:
                 response = await client.get(url, params=params)
         except httpx.TimeoutException as exc:
             logger.error(f"2GIS suggest timeout for query '{q}': {exc}")
@@ -170,17 +153,17 @@ class DgisAdapter:
 
         params: dict[str, Any] = {
             "q": q,
-            "key": self.api_key,
-            "region_id": region_id or self.default_region_id,
+            "key": self._api_key,
+            "region_id": region_id or self._default_region_id,
             "fields": "items.point,items.address,items.geometry.centroid",
             "page_size": min(max(1, limit), 50),
             "locale": "ru_RU",
         }
 
-        url = f"{self.base_url}/3.0/items/geocode"
+        url = f"{self._base_url}/3.0/items/geocode"
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self._timeout) as client:
                 response = await client.get(url, params=params)
         except httpx.TimeoutException as exc:
             logger.error(f"2GIS geocode timeout for query '{q}': {exc}")
@@ -263,16 +246,16 @@ class DgisAdapter:
         params: dict[str, Any] = {
             "lat": lat,
             "lon": lon,
-            "key": self.api_key,
+            "key": self._api_key,
             "fields": "items.point,items.address",
             "page_size": min(max(1, limit), 20),
             "locale": "ru_RU",
         }
 
-        url = f"{self.base_url}/3.0/items/geocode"
+        url = f"{self._base_url}/3.0/items/geocode"
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self._timeout) as client:
                 response = await client.get(url, params=params)
         except httpx.TimeoutException as exc:
             logger.error(f"2GIS reverse geocode timeout for {lat},{lon}: {exc}")
@@ -328,6 +311,3 @@ class DgisAdapter:
             )
 
         return GeocodeResponse(items=items, total=len(items))
-
-
-dgis_adapter = DgisAdapter()

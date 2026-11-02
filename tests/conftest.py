@@ -1,8 +1,9 @@
 import httpx
 import pytest
 import pytest_asyncio
+from pydantic import SecretStr
 
-from parkly.core.settings import config
+from parkly.core.settings import DgisConfig, PostgresConfig, Settings
 from parkly.main import app
 
 INTEGRATION_FIXTURES = {"valhalla_url"}
@@ -15,13 +16,18 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.integration)
 
 
-@pytest.fixture(autouse=True)
-def setup_test_config():
-    # Устанавливаем фиктивный API ключ для тестов моков
-    original_key = config.dgis_api_key
-    config.dgis_api_key = "test_2gis_secret_api_key_12345"
-    yield
-    config.dgis_api_key = original_key
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    return Settings(
+        postgres=PostgresConfig(
+            username="postgres",
+            password=SecretStr("postgres"),
+            host="localhost",
+        ),
+        dgis=DgisConfig(
+            api_key=SecretStr("test_2gis_secret_api_key_12345"),
+        ),
+    )
 
 
 @pytest_asyncio.fixture

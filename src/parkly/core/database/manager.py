@@ -2,11 +2,10 @@ from contextlib import asynccontextmanager
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from parkly.core.settings import config
-
 
 class DBManager:
     def __init__(self, url: str):
+
         self.engine = create_async_engine(
             url=url,
             echo=False,
@@ -36,6 +35,3 @@ class DBManager:
             except Exception:
                 await session.rollback()
                 raise
-
-
-db_manager = DBManager(url=config.DATABASE_URL_asyncpg)

@@ -1,12 +1,12 @@
 import pytest
 import respx
 
-from parkly.core.settings import config
+from parkly.core.settings import Settings
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_geocode_direct(async_client):
+async def test_geocode_direct(async_client, settings: Settings):
     """
     Прямое геокодирование: адрес переводится в географические координаты.
     """
@@ -25,7 +25,7 @@ async def test_geocode_direct(async_client):
         },
     }
 
-    respx.get(f"{config.dgis_api_base_url}/3.0/items/geocode").respond(status_code=200, json=mock_2gis_response)
+    respx.get(f"{settings.dgis.api_base_url}/3.0/items/geocode").respond(status_code=200, json=mock_2gis_response)
 
     response = await async_client.get("/api/v1/geocode?q=Москва, Красная площадь 1")
     assert response.status_code == 200
@@ -38,7 +38,7 @@ async def test_geocode_direct(async_client):
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_geocode_reverse(async_client):
+async def test_geocode_reverse(async_client, settings: Settings):
     """
     Обратное геокодирование: по координатам точки получаем читаемый адрес.
     """
@@ -56,7 +56,7 @@ async def test_geocode_reverse(async_client):
         },
     }
 
-    respx.get(f"{config.dgis_api_base_url}/3.0/items/geocode").respond(status_code=200, json=mock_2gis_response)
+    respx.get(f"{settings.dgis.api_base_url}/3.0/items/geocode").respond(status_code=200, json=mock_2gis_response)
 
     response = await async_client.get("/api/v1/geocode?lat=55.7539&lon=37.6208")
     assert response.status_code == 200
