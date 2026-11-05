@@ -7,4 +7,7 @@ logging.basicConfig(
     handlers=[logging.StreamHandler(sys.stdout)],
 )
 
+# HTTPX logs the full request URL at INFO, including 2ГИС API keys in query parameters.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 logger = logging.getLogger("src")

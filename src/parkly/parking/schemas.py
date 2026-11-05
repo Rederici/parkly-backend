@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -21,6 +23,11 @@ class Parking(BaseModel):
     capacity: int | None = Field(
         default=None,
         description="Вместимость парковки, если известна",
+    )
+    parking_type: str | None = Field(default=None, description="Расположение парковки по данным 2ГИС")
+    level_count: int | None = Field(default=None, description="Количество уровней, если известно")
+    availability: Literal["unknown"] = Field(
+        default="unknown", description="Данные о свободных местах неизвестны"
     )
 
 
