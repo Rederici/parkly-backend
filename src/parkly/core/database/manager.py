@@ -35,3 +35,6 @@ class DBManager:
             except Exception:
                 await session.rollback()
                 raise
+
+    async def aclose(self) -> None:
+        await self.engine.dispose()
