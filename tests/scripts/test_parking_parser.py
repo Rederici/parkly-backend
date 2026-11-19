@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from scripts.parse_dataset import (
+from scripts.parse_parking_dataset import (
     extract_coordinates,
     is_parking_paid,
     normalize_feature,
