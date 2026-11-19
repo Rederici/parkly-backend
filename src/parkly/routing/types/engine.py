@@ -104,3 +104,9 @@ class EngineStatus:
     version: str | None
     tileset_last_modified: int | None
     raw: dict[str, object]
+    initialized: bool | None = None
+    graph_loaded: bool | None = None
+    spatial_index_ready: bool | None = None
+    node_count: int | None = None
+    edge_count: int | None = None
+    errors: tuple[str, ...] = ()
