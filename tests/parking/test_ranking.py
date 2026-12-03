@@ -1,11 +1,21 @@
 """Тесты для проверки сортировки парковок по времени и стоимости"""
 
+import random
 from datetime import datetime, timedelta
 from decimal import Decimal
+from statistics import median
+from time import perf_counter
 
 import pytest
 
-from parkly.parking.ranking import ParkingCandidate, rank_candidates, rank_cheaper, rank_faster
+from parkly.parking.ranking import (
+    ParkingCandidate,
+    find_pareto_front,
+    rank_candidates,
+    rank_cheaper,
+    rank_faster,
+    rank_with_preferences,
+)
 from parkly.parking.schemas import Parking, ParkingPoint
 from parkly.parking.tariff import build_demo_tariffs, calculate_parking_cost
 from parkly.routing.types import LatLon, TravelCost
@@ -23,7 +33,8 @@ def candidate(
     lon: float = 37.62,
 ) -> ParkingCandidate:
 
-    # cоздаём тестовый маршрут с указанным временем и условным расстоянием 1000 м, если время неизвестно, возвращаем None
+    # cоздаём тестовый маршрут с указанным временем и условным расстоянием 1000 м,
+    # если время неизвестно, возвращаем None
     def route(minutes: int | None) -> TravelCost | None:
         return None if minutes is None else TravelCost(timedelta(minutes=minutes), 1000.0)
 
@@ -40,6 +51,45 @@ def candidate(
 # получаем список ID парковок, чтобы проверять их порядок в тестах
 def ids(items: list[ParkingCandidate]) -> list[str]:
     return [item.parking.id for item in items]
+
+
+def pareto_oracle(
+    candidates: list[ParkingCandidate],
+) -> list[ParkingCandidate]:
+    """Находит множество Парето полным перебором."""
+
+    valid = [
+        c for c in candidates
+        if c.has_available_spaces is not False
+        and c.total_time is not None
+        and c.total_cost_rub is not None
+    ]
+
+    result = []
+
+    for a in valid:
+        dominated = False
+
+        for b in valid:
+            if (
+                b.total_time <= a.total_time
+                and b.total_cost_rub <= a.total_cost_rub
+                and (
+                    b.total_time < a.total_time
+                    or b.total_cost_rub < a.total_cost_rub
+                )
+            ):
+                dominated = True
+                break
+
+        if not dominated:
+            result.append(a)
+
+    return sorted(
+        result,
+        key=lambda c: (c.total_time, c.total_cost_rub, c.parking.id),
+    )
+
 
 # создаём три тестовые парковки с разным временем и стоимостью, чтобы использовать их в нескольких тестах
 @pytest.fixture
@@ -92,7 +142,8 @@ def test_pr36_free_hours_from_existing_tariff_calculator() -> None:
     paid = candidate("B", drive=10, walk=5, parking="100", road="0")
     assert ids(rank_cheaper([paid, free])) == ["A", "B"]
 
-# проверяем, что неизвестные расходы на дорогу не считаются нулевыми,а парковка с неизвестной полной стоимостью ставится в конец списка
+# проверяем, что неизвестные расходы на дорогу не считаются нулевыми,
+# а парковка с неизвестной полной стоимостью ставится в конец списка
 def test_unknown_price_is_not_assumed_free() -> None:
     unknown_road_cost = candidate("A", drive=10, walk=5, parking="0", road=None)
     known = candidate("B", drive=20, walk=5, parking="50", road="0")
@@ -141,3 +192,188 @@ def test_deterministic_tie_by_id() -> None:
     b = candidate("B", drive=5, walk=5, parking="100")
     assert ids(rank_faster([b, a])) == ["A", "B"]
     assert ids(rank_cheaper([b, a])) == ["A", "B"]
+
+
+def test_pareto_front() -> None:
+    # Создаём четыре парковки с разным временем и стоимостью
+    a = candidate("A", drive=8, walk=2, parking="300")
+    b = candidate("B", drive=10, walk=5, parking="200")
+    c = candidate("C", drive=15, walk=5, parking="100")
+    d = candidate("D", drive=20, walk=5, parking="250")
+
+    # Проверяем, что алгоритм исключает заведомо худшую парковку D
+    result = find_pareto_front([a, b, c, d])
+
+    assert ids(result) == ["A", "B", "C"]
+
+
+def test_rank_with_preferences() -> None:
+    # Создаём три парковки с разными временем и стоимостью
+    a = candidate("A", drive=8, walk=2, parking="300")
+    b = candidate("B", drive=18, walk=2, parking="100")
+    c = candidate("C", drive=12, walk=3, parking="180")
+
+    items = [a, b, c]
+
+    # Проверяем выбор при разных положениях ползунка
+    assert ids(rank_with_preferences(items, 25))[0] == "B"
+    assert ids(rank_with_preferences(items, 50))[0] == "C"
+    assert ids(rank_with_preferences(items, 75))[0] == "A"
+
+
+def test_rank_with_preferences_extremes() -> None:
+    # Создаём две парковки: быструю дорогую и медленную дешёвую
+    a = candidate("A", drive=8, walk=2, parking="300")
+    b = candidate("B", drive=18, walk=2, parking="100")
+
+    # При положении 0 выбираем самую дешёвую
+    assert ids(rank_with_preferences([a, b], 0)) == ["B", "A"]
+
+    # При положении 100 выбираем самую быструю
+    assert ids(rank_with_preferences([a, b], 100)) == ["A", "B"]
+
+
+def test_pareto_matches_oracle() -> None:
+    a = candidate("A", drive=8, walk=2, parking="300")
+    b = candidate("B", drive=10, walk=5, parking="200")
+    c = candidate("C", drive=15, walk=5, parking="100")
+    d = candidate("D", drive=20, walk=5, parking="250")
+
+    items = [d, b, a, c]
+
+    expected = pareto_oracle(items)
+    actual = find_pareto_front(items)
+
+    assert ids(actual) == ids(expected)
+
+#Проверка оракула с заранее известным результатом
+def test_pareto_oracle_known_result() -> None:
+    a = candidate("A", drive=8, walk=2, parking="100")
+    b = candidate("B", drive=10, walk=5, parking="200")
+    c = candidate("C", drive=15, walk=5, parking="50")
+
+    result = pareto_oracle([a, b, c])
+
+    assert ids(result) == ["A", "C"]
+
+#стахостическое тестирование
+def test_pareto_random_against_oracle() -> None:
+    rng = random.Random(42)
+
+    for case_number in range(500):
+        items = []
+
+        # Генерируем случайное количество парковок
+        for i in range(rng.randint(0, 30)):
+            items.append(
+                candidate(
+                    str(i),
+                    drive=rng.choice([None, rng.randint(1, 40)]),
+                    walk=rng.choice([None, rng.randint(1, 20)]),
+                    parking=rng.choice([None, str(rng.randint(0, 500))]),
+                    available=rng.choice([True, False, None]),
+                )
+            )
+
+        # Результат нашего быстрого алгоритма
+        actual = ids(find_pareto_front(items))
+
+        # Результат тестового оракула
+        expected = ids(pareto_oracle(items))
+
+        # Проверяем совпадение
+        assert actual == expected, (
+            f"Несовпадение в наборе №{case_number}"
+        )
+
+
+def test_pareto_performance() -> None:
+    for size in [100, 500, 1000]:
+        # Создаём парковки для сравнения
+        items = [
+            candidate(
+                str(i),
+                drive=i + 1,
+                walk=1,
+                parking=str(size - i),
+            )
+            for i in range(size)
+        ]
+
+        # Измеряем время быстрого алгоритма
+        start = perf_counter()
+        fast_result = find_pareto_front(items)
+        fast_time = perf_counter() - start
+
+        # Измеряем время полного перебора
+        start = perf_counter()
+        oracle_result = pareto_oracle(items)
+        oracle_time = perf_counter() - start
+
+        # Убеждаемся, что ответы совпадают
+        assert ids(fast_result) == ids(oracle_result)
+
+        print(f"\nКоличество парковок: {size}")
+        print(f"Быстрый алгоритм: {fast_time:.6f} сек.")
+        print(f"Оракул: {oracle_time:.6f} сек.")
+
+
+def test_pareto_random_performance() -> None:
+    rng = random.Random(42)
+
+    for size in [100, 1000, 100_000]:
+        items = [
+            candidate(
+                str(i),
+                drive=rng.randint(1, 60),
+                walk=rng.randint(1, 20),
+                parking=str(rng.randint(0, 1000)),
+                available=True,
+            )
+            for i in range(size)
+        ]
+
+        fast_times = []
+        oracle_times = []
+
+        for _ in range(5):
+            # Измеряем быстрый алгоритм
+            start = perf_counter()
+            fast_result = find_pareto_front(items)
+            fast_times.append(perf_counter() - start)
+
+            # Измеряем оракул
+            start = perf_counter()
+            oracle_result = pareto_oracle(items)
+            oracle_times.append(perf_counter() - start)
+
+        # Проверяем совпадение результатов
+        assert ids(fast_result) == ids(oracle_result)
+
+        # Вычисляем медианное время
+        fast_median = median(fast_times)
+        oracle_median = median(oracle_times)
+
+        print(f"\nКоличество парковок: {size}")
+        print(f"Быстрый алгоритм: {fast_median:.6f} сек.")
+        print(f"Оракул: {oracle_median:.6f} сек.")
+        print(f"Ускорение: {oracle_median / fast_median:.2f} раза")
+
+@pytest.mark.parametrize("preference", [-1, 101])
+def test_rank_with_preferences_invalid_value(
+    preference: int,
+) -> None:
+    a = candidate("A", drive=8, walk=2, parking="300")
+
+    with pytest.raises(ValueError):
+        rank_with_preferences([a], preference)
+
+def test_pareto_equal_candidates() -> None:
+    a = candidate("A", drive=8, walk=2, parking="100")
+    b = candidate("B", drive=5, walk=5, parking="100")
+    c = candidate("C", drive=10, walk=5, parking="200")
+
+    items = [c, b, a]
+
+    assert ids(find_pareto_front(items)) == ["A", "B"]
+    assert ids(pareto_oracle(items)) == ["A", "B"]
