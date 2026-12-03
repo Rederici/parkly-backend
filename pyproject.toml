@@ -18,6 +18,8 @@ dependencies = [
     "sqlalchemy>=2.1.4",
     "uvicorn>=0.54.0",
     "loguru>=0.7.3",
+    "numpy>=2.5.5",
+    "rtree>=1.4.1",
 ]
 
 [dependency-groups]
