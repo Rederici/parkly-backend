@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from parkly.dgis.dependencies import ParkingRepositoryDep
+from parkly.parking.dependencies import ParkingSearchServiceDep
 from parkly.parking.schemas import Parking, ParkingSearchResponse
 
 router = APIRouter(prefix="/parking", tags=["parking"])
@@ -12,7 +13,7 @@ router = APIRouter(prefix="/parking", tags=["parking"])
     summary="Поиск парковок рядом с точкой",
 )
 async def search_parking(
-    repository: ParkingRepositoryDep,
+    search_service: ParkingSearchServiceDep,
     lat: float = Query(..., ge=-90, le=90),
     lon: float = Query(..., ge=-180, le=180),
     radius_m: int = Query(default=3000, ge=1, le=50_000),
@@ -20,7 +21,7 @@ async def search_parking(
     page_size: int = Query(default=20, ge=1, le=50),
 ) -> ParkingSearchResponse:
     """Поиск парковок в заданном радиусе по данным 2ГИС."""
-    return await repository.search(lat, lon, radius_m, page, page_size)
+    return await search_service.search(lat, lon, radius_m, page, page_size)
 
 
 @router.get(
