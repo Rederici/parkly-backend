@@ -4,34 +4,64 @@
 
 ## Компоненты бэкенда до изменения
 
+Схемы описывают исходный коммит `5d038b5`, от которого создана ветка практической.
+
+### HTTP API и 2ГИС
+
 ```mermaid
 flowchart TB
-    Client["Клиент Parkly"] --> API["FastAPI"]
-    API --> Geo["Подсказки и геокодирование"]
-    API --> Parking["Поиск и карточка парковки"]
-    Geo --> Adapter["DgisAdapter"]
-    Parking --> Repository["TwoGisRepository"]
-    Repository --> HttpClient["TwoGisClient"]
-    Adapter --> GIS["2ГИС Catalog API"]
-    HttpClient --> GIS
+    Caller(["Клиент Parkly"]) --> App
 
-    subgraph Modules["Другие подсистемы бэкенда"]
-        Tariff["Расчёт тарифа"]
-        Ranking["Ранжирование парковок"]
-        RoutePort["RouteMatrixEngine / RoutingEngine"]
-        Local["LocalRoutingEngine"]
-        Valhalla["ValhallaHttpClient"]
-        DB["DBManager / SQLAlchemy"]
+    subgraph HTTP["HTTP API"]
+        App["FastAPI<br/>main.py"] --> Health["GET /health<br/>api/health.py"]
+        App --> Api["/api<br/>api/router.py"]
+        Api --> V1["/v1<br/>api/v1.py"]
+        V1 --> Geo["Подсказки и геокодирование<br/>geo/router.py"]
+        V1 --> Parking["Поиск и карточка парковки<br/>parking/router.py"]
     end
 
-    Local -.->|реализует RouteMatrixEngine| RoutePort
-    Valhalla -.->|реализует RoutingEngine| RoutePort
-    Local --> Graph["Дорожная сеть RoadNetwork"]
-    Valhalla --> Router["Сервис Valhalla"]
-    DB --> Postgres[("PostgreSQL / PostGIS")]
+    subgraph GIS["Интеграция с 2ГИС"]
+        Geo --> Adapter["DgisAdapter<br/>dgis/dgis.py"]
+        Parking --> Repository["TwoGisRepository<br/>dgis/repository.py"]
+        Repository --> Client["TwoGisClient<br/>dgis/client.py"]
+    end
+
+    Adapter -->|через httpx.AsyncClient| Catalog["2ГИС Catalog API"]
+    Client -->|HTTP| Catalog
 ```
 
-`DgisAdapter` преобразует внешние ответы в модели Parkly. `TwoGisRepository` скрывает извлечение данных парковки и пагинацию 2ГИС. Протоколы маршрутизации описывают операции движков, а `VirtualGraphBuilder` собирает временное представление графа для расчёта маршрута. Модули тарифа, ранжирования, маршрутизации и БД существуют в бэкенде отдельно от HTTP-сценария поиска парковок.
+Адаптер и репозиторий подключаются к своим роутерам через `Depends` в [dgis/dependencies.py](../src/parkly/dgis/dependencies.py). Адаптер нормализует данные в [модели для геокодирования](../src/parkly/geo/schemas.py). Репозиторий обрабатывает пагинацию и преобразует ответы 2ГИС в [модели парковок](../src/parkly/parking/schemas.py), которые также использует [ранжирование](../src/parkly/parking/ranking.py). Приложение регистрирует [обработчики ошибок](../src/parkly/core/http/exceptions.py), а эндпоинт `/health` использует [общий журнал](../src/parkly/core/logger.py).
+
+### Маршрутизация
+
+```mermaid
+flowchart TB
+    Local["LocalRoutingEngine<br/>routing/engine/engine.py"]
+    Valhalla["ValhallaHttpClient<br/>routing/valhalla/client.py"]
+    Ports["RouteMatrixEngine / RoutingEngine<br/>routing/ports.py"]
+    Local -.->|route, matrix, status| Ports
+    Valhalla -.->|также isochrone| Ports
+    Valhalla --> Server["Сервис Valhalla"]
+
+    Local -->|from_network| Builder["build_graph<br/>builder.py"]
+    Builder -->|читает| Network["RoadNetwork<br/>source.py"]
+    Builder -->|собирает| CSR["CsrGraph / CsrView<br/>csr.py"]
+
+    Local -->|route| Resolver["GraphResolver<br/>resolver.py"]
+    Local -->|route| Virtual["VirtualGraphBuilder / VirtualGraph<br/>virtual.py"]
+    Local -->|route| Search["A* / Дейкстра<br/>pathfinding.py"]
+    Local -->|route| Result["RouteBuilder<br/>route.py"]
+    Local -->|matrix| Matrix["MatrixBuilder<br/>matrix.py"]
+
+    Resolver -->|использует| Index["Пространственный индекс<br/>spatial.py"]
+    Resolver -->|читает| CSR
+    Virtual -->|строит поверх CsrView| CSR
+    Search -->|обходит через SearchGraph| Virtual
+```
+
+`GraphResolver` привязывает координаты к дорожным сегментам. `VirtualGraphBuilder` добавляет точки запроса поверх представления базового графа. На полученном `VirtualGraph` алгоритм ищет путь, а `RouteBuilder` собирает итоговый маршрут. При расчёте матрицы `MatrixBuilder` сам вызывает привязку точек, строит виртуальный граф и запускает Дейкстру. Обе реализации маршрутизации используют [общие типы результатов](../src/parkly/routing/types/engine.py).
+
+[Расчёт тарифа](../src/parkly/parking/tariff.py), ранжирование и маршрутизация доступны как самостоятельные подсистемы. [DBManager](../src/parkly/core/database/manager.py) управляет сессиями SQLAlchemy для PostgreSQL. Эти компоненты в базовой версии не участвуют в обработке `/api/v1/parking/search`.
 
 ## Поиск парковок с наблюдателем
 
