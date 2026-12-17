@@ -342,6 +342,14 @@ class CsrView:
         """
         return int(self.graph.edge_sources[edge_id])
 
+    def segment_source(self, segment_index: int) -> int:
+        """Возвращает начальную вершину сегмента."""
+        return int(self.graph.segment_sources[segment_index])
+
+    def segment_target(self, segment_index: int) -> int:
+        """Возвращает конечную вершину сегмента."""
+        return int(self.graph.segment_targets[segment_index])
+
     def describe_edge(self, edge_id: int) -> EdgeInfo:
         """Описывает ребро для восстановления геометрии.
 

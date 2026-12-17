@@ -251,7 +251,7 @@ class VirtualGraphBuilder:
             self._arc(
                 virtual_node, snap.segment_index, snap.position_m, length, remaining, weight, _ratio(remaining, length)
             )
-            source = int(self._base.graph.segment_sources[snap.segment_index])
+            source = self._base.segment_source(snap.segment_index)
             self._arc(
                 source,
                 snap.segment_index,
@@ -265,7 +265,7 @@ class VirtualGraphBuilder:
 
         if snap.backward_edge_id is not None:
             weight = float(self._base.weights[snap.backward_edge_id])
-            target = int(self._base.graph.segment_targets[snap.segment_index])
+            target = self._base.segment_target(snap.segment_index)
             self._arc(
                 virtual_node,
                 snap.segment_index,
@@ -385,9 +385,9 @@ class VirtualGraphBuilder:
         """
         length = self._base.geometry.length_m(segment_index)
         if end_m <= 0.0:
-            return int(self._base.graph.segment_sources[segment_index])
+            return self._base.segment_source(segment_index)
         if end_m >= length:
-            return int(self._base.graph.segment_targets[segment_index])
+            return self._base.segment_target(segment_index)
         raise ValueError("Промежуточная точка должна иметь явную цель")
 
 
