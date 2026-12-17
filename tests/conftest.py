@@ -1,7 +1,12 @@
+import os
+
 import httpx
 import pytest
 import pytest_asyncio
 from pydantic import SecretStr
+
+# Тесты не должны зависеть от личного .env разработчика
+os.environ["DGIS__API_KEY"] = "test_key"
 
 from parkly.core.settings import DgisConfig, PostgresConfig, Settings
 from parkly.main import app

@@ -1,7 +1,9 @@
 import asyncio
 from collections.abc import Sequence
+from datetime import timedelta
 from functools import cache
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Self
 
 from parkly.routing.exceptions import (
@@ -11,12 +13,13 @@ from parkly.routing.exceptions import (
     SpatialIndexUnavailable,
     UnsupportedTravelMode,
 )
-from parkly.routing.types import EngineStatus, LatLon, Matrix, Route, TravelMode
+from parkly.routing.types import EngineStatus, LatLon, Matrix, Route, TravelCost, TravelMode
 
 from .builder import build_graph
 from .config import RoutingConfig, SearchAlgorithm
 from .csr import CsrGraph, CsrView
 from .matrix import MatrixBuilder
+from .osm import load_osm_xml
 from .pathfinding import a_star, dijkstra
 from .profiles import DEFAULT_PROFILES, TravelProfiles
 from .resolver import GraphResolver
@@ -74,6 +77,17 @@ class LocalRoutingEngine:
         )
 
     @classmethod
+    def from_osm_xml(
+        cls,
+        path: str | Path,
+        *,
+        profiles: TravelProfiles = DEFAULT_PROFILES,
+        config: RoutingConfig | None = None,
+        weights: EdgeWeights | None = None,
+    ) -> Self:
+        return cls.from_network(load_osm_xml(path), profiles=profiles, config=config, weights=weights)
+
+    @classmethod
     def failed(
         cls,
         error: str,
@@ -108,6 +122,23 @@ class LocalRoutingEngine:
         self._require_mode(mode)
         self._require_ready()
         return await asyncio.to_thread(self._matrix_sync, sources, targets, mode)
+
+    async def within(
+        self,
+        center: LatLon,
+        points: Sequence[LatLon],
+        limit: timedelta,
+        mode: TravelMode,
+    ) -> dict[LatLon, TravelCost]:
+        """Какие из точек лежат не дальше limit от center и сколько до них идти.
+
+        Это ограниченный проход Дейкстры: поиск расходится от center и останавливается,
+        когда время превысило limit. Дальние улицы не просматриваются. Метод выбран в PR-97.
+        """
+        _require_location(center)
+        self._require_mode(mode)
+        self._require_ready()
+        return await asyncio.to_thread(self._within_sync, center, points, limit, mode)
 
     async def status(self) -> EngineStatus:
         graph = self._graph
@@ -168,6 +199,24 @@ class LocalRoutingEngine:
     ) -> Matrix:
         builder = MatrixBuilder(self._require_graph(), self._require_resolver(), self._config)
         return builder.build(sources, targets, mode, view=self._view(mode))
+
+    def _within_sync(
+        self, center: LatLon, points: Sequence[LatLon], limit: timedelta, mode: TravelMode
+    ) -> dict[LatLon, TravelCost]:
+        resolver = self._require_resolver()
+        builder = VirtualGraphBuilder(self._view(mode))
+        source = builder.add(resolver.resolve(center, mode))
+        nodes = {point: builder.add(resolver.resolve(point, mode)) for point in points}
+
+        found = dijkstra(builder.build(), source, max_cost=limit.total_seconds())
+        return {
+            point: TravelCost(
+                duration=timedelta(seconds=float(found.costs[node])),
+                distance_m=float(found.distances[node]),
+            )
+            for point, node in nodes.items()
+            if found.reached(node)
+        }
 
     def _require_ready(self) -> None:
         if self._graph is None:

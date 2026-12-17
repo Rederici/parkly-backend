@@ -13,7 +13,7 @@ class Tariff:
     pricing_type: str  # тип тарифа: fixed, free, progressive
 
     base_rate: Decimal = Decimal(0)  # параметры цены
-    first_hours_num: int = 0
+    first_hours_num: int | Decimal = 0  # бывает половина часа
     first_hours_price: Decimal = Decimal(0)
     following_hours_price: Decimal = Decimal(0)
 

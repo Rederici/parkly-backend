@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from parkly.core.logger import logger
 from parkly.dgis.dependencies import DgisAdapterDep
+from parkly.geo import local
 from parkly.geo.schemas import GeocodeResponse, SuggestResponse
 
 router = APIRouter(prefix="", tags=["geo"])
@@ -35,6 +36,8 @@ async def suggest(
     ),
 ) -> SuggestResponse:
     logger.info(f"API suggest request: q='{q}', region_id={region_id}, limit={limit}")
+    if not local.is_real_key(dgis_adapter._api_key):
+        return local.suggest(q, limit)
     return await dgis_adapter.suggest(
         query=q,
         region_id=region_id,
@@ -81,6 +84,8 @@ async def geocode(
 ) -> GeocodeResponse:
     if q and q.strip():
         logger.info(f"API geocode direct request: q='{q}', region_id={region_id}")
+        if not local.is_real_key(dgis_adapter._api_key):
+            return local.geocode(q, limit)
         return await dgis_adapter.geocode(
             query=q,
             region_id=region_id,

@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import timedelta
 from typing import Protocol, runtime_checkable
 
-from parkly.routing.types import EngineStatus, Isochrone, LatLon, Matrix, Route
+from parkly.routing.types import EngineStatus, Isochrone, LatLon, Matrix, Route, TravelCost
 from parkly.routing.types.engine import TravelMode
 
 
@@ -34,6 +34,20 @@ class RouteMatrixEngine(Protocol):
 
 
 @runtime_checkable
+class NearbyEngine(RouteMatrixEngine, Protocol):
+    """Движок, который умеет отбирать точки по времени в пути."""
+
+    async def within(
+        self,
+        center: LatLon,
+        points: Sequence[LatLon],
+        limit: timedelta,
+        mode: TravelMode,
+    ) -> dict[LatLon, TravelCost]:
+        """Точки не дальше limit от center и время до каждой."""
+        ...
+
+
 class RoutingEngine(RouteMatrixEngine, Protocol):
     """Интерфейс движка с поддержкой изохрон."""
 

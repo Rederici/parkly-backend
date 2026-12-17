@@ -1,6 +1,7 @@
 from datetime import timedelta
 from functools import cache
-from typing import Self
+from pathlib import Path
+from typing import Literal, Self
 
 from pydantic import BaseModel, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,6 +31,17 @@ class DgisConfig(BaseModel):
         return str(HttpUrl(v)).rstrip("/")
 
 
+class RecommendationConfig(BaseModel):
+    """Откуда брать дороги и парковки для подбора."""
+
+    roads_path: Path = Path("data/osm/moscow-center.osm")
+    parking_source: Literal["database", "file"] = "database"
+    parking_path: Path = Path("data/processed/parkings.json")
+    # Границы карты дорог: юг, запад, север, восток
+    area: tuple[float, float, float, float] = (55.738, 37.570, 55.776, 37.650)
+    max_snap_distance_m: float = 100.0  # дальше от дороги точку не привязываем
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_nested_delimiter="__",
@@ -40,6 +52,7 @@ class Settings(BaseSettings):
 
     postgres: PostgresConfig
     dgis: DgisConfig
+    recommendation: RecommendationConfig = RecommendationConfig()
 
     @classmethod
     @cache
