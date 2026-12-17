@@ -51,7 +51,7 @@ class RouteBuilder:
         for edge_id in result.path_edges(target):
             try:
                 info = graph.describe_edge(edge_id)
-                polyline = graph.base.geometry.slice(info.segment_index, info.start_m, info.end_m)
+                polyline = graph.slice_segment_geometry(info.segment_index, start_m=info.start_m, end_m=info.end_m)
             except (IndexError, ValueError) as exc:
                 raise GeometryBuildError(f"Не удалось построить геометрию ребра {edge_id}") from exc
             _extend(points, polyline)

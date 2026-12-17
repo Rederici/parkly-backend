@@ -10,7 +10,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from parkly.routing.types import LatLon
+from parkly.routing.types import LatLon, Polyline
 
 from .csr import CsrView, EdgeInfo, OutgoingEdges
 from .resolver import Snap
@@ -144,6 +144,10 @@ class VirtualGraph:
             length_m=edge.length_m,
             duration_s=edge.duration_s,
         )
+
+    def slice_segment_geometry(self, segment_index: int, *, start_m: float, end_m: float) -> Polyline:
+        """Возвращает часть геометрии сегмента от start_m до end_m в заданном направлении."""
+        return self.base.geometry.slice(segment_index, start_m, end_m)
 
 
 @dataclass(slots=True)
