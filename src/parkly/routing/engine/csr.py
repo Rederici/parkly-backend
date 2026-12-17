@@ -372,3 +372,16 @@ class CsrView:
             length_m=length,
             duration_s=float(self.weights[edge_id]),
         )
+
+    def describe_edge_slice(self, edge_id: int, *, start_m: float, end_m: float) -> EdgeInfo:
+        """Описывает часть направленного ребра между позициями вдоль сегмента."""
+        segment_length_m = float(self.graph.lengths_m[edge_id])
+        length_m = abs(end_m - start_m)
+        fraction = 0.0 if segment_length_m <= 0.0 else length_m / segment_length_m
+        return EdgeInfo(
+            segment_index=int(self.graph.segment_ids[edge_id]),
+            start_m=start_m,
+            end_m=end_m,
+            length_m=length_m,
+            duration_s=float(self.weights[edge_id]) * fraction,
+        )

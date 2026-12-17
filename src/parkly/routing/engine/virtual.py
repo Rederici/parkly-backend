@@ -250,43 +250,24 @@ class VirtualGraphBuilder:
         """
         length = snap.length_m
         if snap.forward_edge_id is not None:
-            weight = float(self._base.weights[snap.forward_edge_id])
-            remaining = length - snap.position_m
-            self._arc(
-                virtual_node, snap.segment_index, snap.position_m, length, remaining, weight, _ratio(remaining, length)
-            )
+            self._arc(virtual_node, snap.forward_edge_id, start_m=snap.position_m, end_m=length)
             source = self._base.segment_source(snap.segment_index)
             self._arc(
                 source,
-                snap.segment_index,
-                0.0,
-                snap.position_m,
-                snap.position_m,
-                weight,
-                _ratio(snap.position_m, length),
+                snap.forward_edge_id,
+                start_m=0.0,
+                end_m=snap.position_m,
                 target=virtual_node,
             )
 
         if snap.backward_edge_id is not None:
-            weight = float(self._base.weights[snap.backward_edge_id])
             target = self._base.segment_target(snap.segment_index)
-            self._arc(
-                virtual_node,
-                snap.segment_index,
-                snap.position_m,
-                0.0,
-                snap.position_m,
-                weight,
-                _ratio(snap.position_m, length),
-            )
+            self._arc(virtual_node, snap.backward_edge_id, start_m=snap.position_m, end_m=0.0)
             self._arc(
                 target,
-                snap.segment_index,
-                length,
-                snap.position_m,
-                length - snap.position_m,
-                weight,
-                _ratio(length - snap.position_m, length),
+                snap.backward_edge_id,
+                start_m=length,
+                end_m=snap.position_m,
                 target=virtual_node,
             )
 
@@ -305,70 +286,55 @@ class VirtualGraphBuilder:
                 continue
             positions.sort(key=lambda item: item[0])
             for (start_m, start_node, snap), (end_m, end_node, _) in zip(positions, positions[1:], strict=False):
-                length = snap.length_m
                 if snap.forward_edge_id is not None:
-                    weight = float(self._base.weights[snap.forward_edge_id])
                     self._arc(
                         start_node,
-                        snap.segment_index,
-                        start_m,
-                        end_m,
-                        end_m - start_m,
-                        weight,
-                        _ratio(end_m - start_m, length),
+                        snap.forward_edge_id,
+                        start_m=start_m,
+                        end_m=end_m,
                         target=end_node,
                     )
                 if snap.backward_edge_id is not None:
-                    weight = float(self._base.weights[snap.backward_edge_id])
                     self._arc(
                         end_node,
-                        snap.segment_index,
-                        end_m,
-                        start_m,
-                        end_m - start_m,
-                        weight,
-                        _ratio(end_m - start_m, length),
+                        snap.backward_edge_id,
+                        start_m=end_m,
+                        end_m=start_m,
                         target=start_node,
                     )
 
     def _arc(
         self,
         source: int,
-        segment_index: int,
+        base_edge_id: int,
+        *,
         start_m: float,
         end_m: float,
-        length_m: float,
-        total_weight: float,
-        ratio: float,
-        *,
         target: int | None = None,
     ) -> None:
         """Добавляет виртуальную дугу.
 
         Args:
             source: Начальная вершина.
-            segment_index: Исходный сегмент.
+            base_edge_id: Идентификатор исходного направленного ребра.
             start_m: Начало части вдоль геометрии.
             end_m: Конец части вдоль геометрии.
-            length_m: Длина части.
-            total_weight: Полный вес исходного ребра.
-            ratio: Доля ребра, приходящаяся на дугу.
             target: Конечная вершина; если не задана, выводится из позиции.
         """
+        info = self._base.describe_edge_slice(base_edge_id, start_m=start_m, end_m=end_m)
         if target is None:
-            target = self._endpoint(segment_index, end_m)
+            target = self._endpoint(info.segment_index, end_m)
         edge_id = self._base.edge_count + len(self._edges)
-        duration = total_weight * ratio
         self._edges.append(
             VirtualEdge(
-                segment_index=segment_index,
-                start_m=start_m,
-                end_m=end_m,
-                length_m=length_m,
-                duration_s=duration,
+                segment_index=info.segment_index,
+                start_m=info.start_m,
+                end_m=info.end_m,
+                length_m=info.length_m,
+                duration_s=info.duration_s,
             )
         )
-        arc = _Arc(target=target, weight=duration, edge_id=edge_id, length_m=length_m)
+        arc = _Arc(target=target, weight=info.duration_s, edge_id=edge_id, length_m=info.length_m)
         if source >= self._base.node_count:
             self._arcs[source - self._base.node_count].append(arc)
         else:
@@ -393,21 +359,6 @@ class VirtualGraphBuilder:
         if end_m >= length:
             return self._base.segment_target(segment_index)
         raise ValueError("Промежуточная точка должна иметь явную цель")
-
-
-def _ratio(part: float, total: float) -> float:
-    """Возвращает долю части от общей длины.
-
-    Args:
-        part: Длина части.
-        total: Общая длина.
-
-    Returns:
-        Доля от 0 до 1; 0 при нулевой общей длине.
-    """
-    if total <= 0.0:
-        return 0.0
-    return max(0.0, part) / total
 
 
 def _outgoing(arcs: list[_Arc]) -> OutgoingEdges:
