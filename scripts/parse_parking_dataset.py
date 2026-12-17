@@ -4,6 +4,7 @@ import logging
 import os
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -12,6 +13,29 @@ logger = logging.getLogger(__name__)
 INPUT_PATH = Path("data/raw/parkings.json")
 OUTPUT_PATH = Path("data/processed/parkings.json")
 REPORT_PATH = Path("data/processed/report.json")
+
+DAY_TYPE_MAP = {
+    "будни": "weekday",
+    "выходные дни": "weekend",
+    "праздничные дни": "holiday",
+}
+VEHICLE_TYPE_MAP = {
+    "Легковой автомобиль": "car",
+    "Мотоцикл": "motorcycle",
+    "Грузовой автомобиль": "truck",
+}
+TARIFF_SCHEME_MAP = {
+    "фиксированный тариф": "fixed",
+    "дифференцированный тариф": "progressive",
+}
+ALL_DAY_RANGE = "круглосуточно"
+TIME_RANGE_SEPARATOR = "-"
+TIME_FORMAT = "%H:%M"
+PARKING_TYPE_ON_STREET = "on_street"
+SOURCE_MOS_OPEN_DATA = "mos_open_data"
+PRICING_STATUS_TARIFF = "tariff"
+PRICING_STATUS_UNKNOWN = "unknown"
+CAR_VEHICLE_TYPE = "car"
 
 
 def extract_coordinates(geometry: dict) -> tuple[float, float] | None:
@@ -42,6 +66,63 @@ def is_parking_paid(tariffs: list) -> bool:
     return False
 
 
+def optional_number(value):
+    return None if value in (None, "") else value
+
+
+def parse_time_range(raw: str | None) -> tuple[str | None, str | None]:
+    if not raw or raw.strip().lower() == ALL_DAY_RANGE:
+        return None, None
+
+    parts = raw.split(TIME_RANGE_SEPARATOR)
+    if len(parts) != 2:
+        raise ValueError(f"Некорректный диапазон времени: {raw}")
+
+    start, end = (part.strip() for part in parts)
+    datetime.strptime(start, TIME_FORMAT)
+    datetime.strptime(end, TIME_FORMAT)
+    return start, end
+
+
+def normalize_tariff(raw: dict) -> dict | None:
+    if raw.get("is_deleted"):
+        return None
+
+    day_type = DAY_TYPE_MAP.get(raw.get("TariffPeriod"))
+    vehicle_type = VEHICLE_TYPE_MAP.get(raw.get("VehicleTypeForThisTariff"))
+    scheme = TARIFF_SCHEME_MAP.get(raw.get("TariffType"))
+    if not (day_type and vehicle_type and scheme):
+        return None
+
+    time_from, time_to = parse_time_range(raw.get("TimeRange"))
+
+    return {
+        "external_id": raw.get("global_id"),
+        "day_type": day_type,
+        "vehicle_type": vehicle_type,
+        "scheme": scheme,
+        "time_from": time_from,
+        "time_to": time_to,
+        "hour_price": optional_number(raw.get("HourPrice")),
+        "first_minutes_number": optional_number(raw.get("FirstMinutesNumber")),
+        "first_minutes_price": optional_number(raw.get("FirstMinutesPrice")),
+        "first_hours_number": optional_number(raw.get("FirstHoursNumber")),
+        "first_hours_price": optional_number(raw.get("FirstHoursPrice")),
+        "following_hours_number": optional_number(raw.get("FollowingHoursNumber")),
+        "following_hours_price": optional_number(raw.get("FollowingHoursPrice")),
+        "rest_of_day_price": optional_number(raw.get("RestOfTheDayPrice")),
+    }
+
+
+def normalize_tariffs(raw_tariffs: list) -> list[dict]:
+    result = []
+    for raw in raw_tariffs:
+        tariff = normalize_tariff(raw)
+        if tariff is not None:
+            result.append(tariff)
+    return result
+
+
 def normalize_feature(feature: dict) -> dict | None:
     geometry = feature.get("geometry")
     properties = feature.get("properties", {})
@@ -50,6 +131,10 @@ def normalize_feature(feature: dict) -> dict | None:
     coordinates = extract_coordinates(geometry)
     if not coordinates:
         return None
+
+    raw_tariffs = attributes.get("Tariffs", [])
+    tariffs = normalize_tariffs(raw_tariffs)
+    has_car_tariffs = any(t["vehicle_type"] == CAR_VEHICLE_TYPE for t in tariffs)
 
     return {
         "global_id": attributes.get("global_id"),
@@ -63,8 +148,12 @@ def normalize_feature(feature: dict) -> dict | None:
         "capacity_disabled": attributes.get("CarCapacityDisabled"),
         "lon": coordinates[0],
         "lat": coordinates[1],
-        "is_paid": is_parking_paid(attributes.get("Tariffs", [])),
-        "tariff_count": len(attributes.get("Tariffs", [])),
+        "is_paid": is_parking_paid(raw_tariffs),
+        "parking_type": PARKING_TYPE_ON_STREET,
+        "source": SOURCE_MOS_OPEN_DATA,
+        "pricing_status": PRICING_STATUS_TARIFF if has_car_tariffs else PRICING_STATUS_UNKNOWN,
+        "geometry": geometry,
+        "tariffs": tariffs,
     }
 
 

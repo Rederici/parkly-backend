@@ -1,6 +1,7 @@
 from typing import Self
 
 import httpx
+from fastapi import HTTPException
 
 BASE_URL = "https://catalog.api.2gis.com/3.0"
 
@@ -33,3 +34,24 @@ class TwoGisClient:
     async def aclose(self) -> None:
         if self._owns_client:
             await self._client.aclose()
+
+    async def get(self, path: str, params: dict) -> dict:
+        """Запрос к 2ГИС без передачи ключа в ответ приложения."""
+        try:
+            response = await self._client.get(
+                path, params={**params, "key": self._api_key, "locale": self._locale}
+            )
+            if response.status_code == 404:
+                return {"result": {"items": [], "total": 0}}
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(status_code=502, detail="Ошибка запроса к 2ГИС") from None
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=502, detail="Некорректный ответ 2ГИС")
+        code = data.get("meta", {}).get("code")
+        if code == 404:
+            return {"result": {"items": [], "total": 0}}
+        if code != 200 or not isinstance(data.get("result"), dict):
+            raise HTTPException(status_code=502, detail="2ГИС не обработал запрос")
+        return data
