@@ -7,7 +7,9 @@ from parkly.routing.types.engine import TravelMode
 
 
 @runtime_checkable
-class RoutingEngine(Protocol):
+class RouteMatrixEngine(Protocol):
+    """Общий интерфейс движков маршрутизации и матриц."""
+
     async def route(
         self,
         origin: LatLon,
@@ -26,6 +28,15 @@ class RoutingEngine(Protocol):
         """Время и длины путей для всех пар (sources × targets)."""
         ...
 
+    async def status(self) -> EngineStatus:
+        """Состояние движка."""
+        ...
+
+
+@runtime_checkable
+class RoutingEngine(RouteMatrixEngine, Protocol):
+    """Интерфейс движка с поддержкой изохрон."""
+
     async def isochrone(
         self,
         origin: LatLon,
@@ -33,8 +44,4 @@ class RoutingEngine(Protocol):
         mode: TravelMode,
     ) -> list[Isochrone]:
         """Зоны достижимости из origin, по одной на длительность; по возрастанию."""
-        ...
-
-    async def status(self) -> EngineStatus:
-        """Состояние движка."""
         ...
