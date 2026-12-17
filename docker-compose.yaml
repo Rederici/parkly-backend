@@ -1,4 +1,4 @@
-name: valhalla
+name: parkly
 services:
   valhalla:
     image: ghcr.io/valhalla/valhalla-scripted:3.9.0
@@ -20,9 +20,19 @@ services:
     volumes:
       - valhalla_data:/custom_files
     restart: unless-stopped
-
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "${DB_PORT}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
 networks:
   parkly-network:
 
 volumes:
   valhalla_data:
+  pgdata:
