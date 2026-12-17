@@ -3,6 +3,7 @@ from .config import RoutingConfig, SearchAlgorithm
 from .csr import CsrGraph, CsrView, EdgeInfo, OutgoingEdges
 from .engine import LocalRoutingEngine
 from .geometry import GeometryStore, Projection
+from .osm import load_osm_xml, parse_osm_xml
 from .pathfinding import SearchResult, a_star, dijkstra
 from .profiles import DEFAULT_PROFILES, TravelProfile, TravelProfiles
 from .resolver import GraphResolver, Snap
@@ -41,4 +42,6 @@ __all__ = [
     "a_star",
     "build_graph",
     "dijkstra",
+    "load_osm_xml",
+    "parse_osm_xml",
 ]

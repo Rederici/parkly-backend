@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Sequence
 from functools import cache
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Self
 
 from parkly.routing.exceptions import (
@@ -17,6 +18,7 @@ from .builder import build_graph
 from .config import RoutingConfig, SearchAlgorithm
 from .csr import CsrGraph, CsrView
 from .matrix import MatrixBuilder
+from .osm import load_osm_xml
 from .pathfinding import a_star, dijkstra
 from .profiles import DEFAULT_PROFILES, TravelProfiles
 from .resolver import GraphResolver
@@ -72,6 +74,17 @@ class LocalRoutingEngine:
             config=config,
             weights=weights,
         )
+
+    @classmethod
+    def from_osm_xml(
+        cls,
+        path: str | Path,
+        *,
+        profiles: TravelProfiles = DEFAULT_PROFILES,
+        config: RoutingConfig | None = None,
+        weights: EdgeWeights | None = None,
+    ) -> Self:
+        return cls.from_network(load_osm_xml(path), profiles=profiles, config=config, weights=weights)
 
     @classmethod
     def failed(
