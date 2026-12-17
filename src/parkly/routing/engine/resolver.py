@@ -4,7 +4,6 @@
 геометрию сегмента и определяет доступные направления движения для выбранного режима.
 """
 
-import math
 from dataclasses import dataclass
 
 from parkly.routing.exceptions import SnapFailed
@@ -142,16 +141,7 @@ class GraphResolver:
         Returns:
             :class:`Snap` или `None`, если сегмент недоступен в этом режиме.
         """
-        forward_edge: int | None = None
-        backward_edge: int | None = None
-        for edge_id in self._graph.segment_edges(segment_index):
-            if not math.isfinite(self._graph.edge_weight(edge_id, mode)):
-                continue
-            if bool(self._graph.reversed[edge_id]):
-                backward_edge = edge_id
-            else:
-                forward_edge = edge_id
-
+        forward_edge, backward_edge = self._graph.accessible_segment_edges(segment_index, mode)
         if forward_edge is None and backward_edge is None:
             return None
 

@@ -4,6 +4,7 @@
 алгоритмам поиска единый интерфейс доступа к графу с весами выбранного режима.
 """
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -239,6 +240,19 @@ class CsrGraph:
         start = int(self.segment_edge_offsets[segment_index])
         end = int(self.segment_edge_offsets[segment_index + 1])
         return tuple(int(edge_id) for edge_id in self.segment_edge_ids[start:end])
+
+    def accessible_segment_edges(self, segment_index: int, mode: TravelMode) -> tuple[int | None, int | None]:
+        """Возвращает доступные по базовым весам рёбра: сначала прямое, затем обратное."""
+        forward_edge: int | None = None
+        backward_edge: int | None = None
+        for edge_id in self.segment_edges(segment_index):
+            if not math.isfinite(self.edge_weight(edge_id, mode)):
+                continue
+            if bool(self.reversed[edge_id]):
+                backward_edge = edge_id
+            else:
+                forward_edge = edge_id
+        return forward_edge, backward_edge
 
     def edge_weight(self, edge_id: int, mode: TravelMode) -> float:
         """Возвращает вес ребра для режима.
