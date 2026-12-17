@@ -1,3 +1,9 @@
+"""Виртуальные вершины для маршрутизации с середины дорожного сегмента.
+
+Виртуальный граф надстраивается над неизменяемым CSR и добавляет временные
+вершины и дуги для начальных, конечных и промежуточных точек привязки.
+"""
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -12,6 +18,19 @@ from .resolver import Snap
 
 @dataclass(frozen=True, slots=True)
 class VirtualEdge:
+    """Временная дуга виртуального графа.
+
+    Дуга задаёт часть исходного сегмента между двумя позициями вдоль его
+    геометрии. Направление кодируется сравнением `start_m` и `end_m`.
+
+    Attributes:
+        segment_index: Индекс исходного сегмента.
+        start_m: Начало части вдоль геометрии сегмента.
+        end_m: Конец части вдоль геометрии сегмента.
+        length_m: Длина части в метрах.
+        duration_s: Время прохождения в секундах.
+    """
+
     segment_index: int
     start_m: float
     end_m: float
@@ -21,12 +40,32 @@ class VirtualEdge:
 
 @dataclass(frozen=True, slots=True)
 class VirtualNode:
+    """Временная вершина на дорожном сегменте.
+
+    Attributes:
+        location: Координаты проекции.
+        outgoing: Исходящие дуги виртуальной вершины.
+    """
+
     location: LatLon
     outgoing: OutgoingEdges
 
 
 @dataclass(frozen=True, slots=True)
 class VirtualGraph:
+    """Граф с виртуальными вершинами поверх CSR.
+
+    Исходный граф не изменяется: базовые вершины и рёбра доступны как
+    раньше, а виртуальные вершины добавляются с индексами
+    `base.node_count + i`.
+
+    Attributes:
+        base: Исходное представление CSR-графа.
+        nodes: Виртуальные вершины.
+        edges: Виртуальные дуги.
+        extra_outgoing: Дополнительные исходящие дуги базовых вершин.
+    """
+
     base: CsrView
     nodes: tuple[VirtualNode, ...]
     edges: tuple[VirtualEdge, ...]
@@ -34,28 +73,67 @@ class VirtualGraph:
 
     @property
     def node_count(self) -> int:
+        """Возвращает общее число вершин с виртуальными.
+
+        Returns:
+            Количество базовых и виртуальных вершин.
+        """
         return self.base.node_count + len(self.nodes)
 
     @property
     def edge_count(self) -> int:
+        """Возвращает общее число рёбер с виртуальными.
+
+        Returns:
+            Количество базовых и виртуальных рёбер.
+        """
         return self.base.edge_count + len(self.edges)
 
     @property
     def max_speed_mps(self) -> float:
+        """Возвращает верхний предел скорости базового графа.
+
+        Returns:
+            Максимальная скорость в м/с.
+        """
         return self.base.max_speed_mps
 
     def outgoing(self, node: int) -> OutgoingEdges:
+        """Возвращает исходящие рёбра вершины.
+
+        Args:
+            node: Индекс базовой или виртуальной вершины.
+
+        Returns:
+            Исходящие рёбра с учётом виртуальных дуг.
+        """
         if node < self.base.node_count:
             extra = self.extra_outgoing.get(node)
             return self.base.outgoing(node) if extra is None else extra
         return self.nodes[node - self.base.node_count].outgoing
 
     def location(self, node: int) -> LatLon:
+        """Возвращает координаты вершины.
+
+        Args:
+            node: Индекс базовой или виртуальной вершины.
+
+        Returns:
+            Координаты вершины.
+        """
         if node < self.base.node_count:
             return self.base.location(node)
         return self.nodes[node - self.base.node_count].location
 
     def describe_edge(self, edge_id: int) -> EdgeInfo:
+        """Описывает базовое или виртуальное ребро.
+
+        Args:
+            edge_id: Идентификатор ребра.
+
+        Returns:
+            :class:`EdgeInfo` для восстановления геометрии.
+        """
         if edge_id < self.base.edge_count:
             return self.base.describe_edge(edge_id)
         edge = self.edges[edge_id - self.base.edge_count]
@@ -70,6 +148,15 @@ class VirtualGraph:
 
 @dataclass(slots=True)
 class _Arc:
+    """Внутреннее представление дуги при сборке виртуального графа.
+
+    Attributes:
+        target: Конечная вершина.
+        weight: Вес дуги.
+        edge_id: Идентификатор виртуального ребра.
+        length_m: Длина дуги.
+    """
+
     target: int
     weight: float
     edge_id: int
@@ -77,7 +164,27 @@ class _Arc:
 
 
 class VirtualGraphBuilder:
+    """Строит виртуальные вершины и дуги для точек привязки.
+
+    Один построитель может добавить несколько точек, в том числе на одном
+    сегменте. Повторная точка с той же позицией переиспользует вершину.
+
+    Args:
+        base: Представление CSR-графа для выбранного режима.
+
+    Examples:
+        >>> builder = VirtualGraphBuilder(view)
+        >>> source = builder.add(origin_snap)
+        >>> target = builder.add(destination_snap)
+        >>> graph = builder.build()
+    """
+
     def __init__(self, base: CsrView) -> None:
+        """Сохраняет базовый граф и очищает состояние сборки.
+
+        Args:
+            base: Представление CSR-графа.
+        """
         self._base = base
         self._snaps: list[Snap] = []
         self._snap_nodes: dict[tuple[int, float], int] = {}
@@ -86,6 +193,15 @@ class VirtualGraphBuilder:
         self._extra: dict[int, list[_Arc]] = {}
 
     def add(self, snap: Snap) -> int:
+        """Добавляет точку привязки в виртуальный граф.
+
+        Args:
+            snap: Результат привязки координаты.
+
+        Returns:
+            Индекс виртуальной вершины; для совпадающей позиции возвращается
+            уже созданная вершина.
+        """
         key = (snap.segment_index, round(snap.position_m, 3))
         cached = self._snap_nodes.get(key)
         if cached is not None:
@@ -97,6 +213,12 @@ class VirtualGraphBuilder:
         return node
 
     def build(self) -> VirtualGraph:
+        """Фиксирует виртуальный граф.
+
+        Returns:
+            :class:`VirtualGraph` с вершинами, дугами и дополнительными
+            исходящими рёбрами базовых вершин.
+        """
         for node, snap in enumerate(self._snaps):
             self._connect_position(self._base.node_count + node, snap)
         self._connect_same_segment()
@@ -116,6 +238,12 @@ class VirtualGraphBuilder:
         )
 
     def _connect_position(self, virtual_node: int, snap: Snap) -> None:
+        """Создаёт дуги между точкой и концами сегмента.
+
+        Args:
+            virtual_node: Индекс виртуальной вершины.
+            snap: Результат привязки.
+        """
         length = snap.length_m
         if snap.forward_edge_id is not None:
             weight = float(self._base.weights[snap.forward_edge_id])
@@ -159,6 +287,11 @@ class VirtualGraphBuilder:
             )
 
     def _connect_same_segment(self) -> None:
+        """Соединяет виртуальные точки на одном сегменте.
+
+        Соседние позиции соединяются в обоих разрешённых направлениях. Это
+        позволяет корректно ехать между точками без обхода через концы сегмента.
+        """
         groups: dict[int, list[tuple[float, int, Snap]]] = {}
         for node, snap in enumerate(self._snaps):
             groups.setdefault(snap.segment_index, []).append((snap.position_m, self._base.node_count + node, snap))
@@ -206,6 +339,18 @@ class VirtualGraphBuilder:
         *,
         target: int | None = None,
     ) -> None:
+        """Добавляет виртуальную дугу.
+
+        Args:
+            source: Начальная вершина.
+            segment_index: Исходный сегмент.
+            start_m: Начало части вдоль геометрии.
+            end_m: Конец части вдоль геометрии.
+            length_m: Длина части.
+            total_weight: Полный вес исходного ребра.
+            ratio: Доля ребра, приходящаяся на дугу.
+            target: Конечная вершина; если не задана, выводится из позиции.
+        """
         if target is None:
             target = self._endpoint(segment_index, end_m)
         edge_id = self._base.edge_count + len(self._edges)
@@ -226,6 +371,18 @@ class VirtualGraphBuilder:
             self._extra.setdefault(source, []).append(arc)
 
     def _endpoint(self, segment_index: int, end_m: float) -> int:
+        """Определяет базовую вершину на конце сегмента.
+
+        Args:
+            segment_index: Индекс сегмента.
+            end_m: Позиция вдоль геометрии.
+
+        Returns:
+            Индекс начальной или конечной вершины сегмента.
+
+        Raises:
+            ValueError: Если позиция находится внутри сегмента без явной цели.
+        """
         length = self._base.geometry.length_m(segment_index)
         if end_m <= 0.0:
             return int(self._base.graph.segment_sources[segment_index])
@@ -235,12 +392,29 @@ class VirtualGraphBuilder:
 
 
 def _ratio(part: float, total: float) -> float:
+    """Возвращает долю части от общей длины.
+
+    Args:
+        part: Длина части.
+        total: Общая длина.
+
+    Returns:
+        Доля от 0 до 1; 0 при нулевой общей длине.
+    """
     if total <= 0.0:
         return 0.0
     return max(0.0, part) / total
 
 
 def _outgoing(arcs: list[_Arc]) -> OutgoingEdges:
+    """Собирает дуги в массивы :class:`OutgoingEdges`.
+
+    Args:
+        arcs: Виртуальные дуги.
+
+    Returns:
+        Набор исходящих рёбер.
+    """
     if not arcs:
         return _empty()
     return OutgoingEdges(
@@ -252,6 +426,15 @@ def _outgoing(arcs: list[_Arc]) -> OutgoingEdges:
 
 
 def _combine(base: OutgoingEdges, arcs: list[_Arc]) -> OutgoingEdges:
+    """Объединяет базовые и виртуальные исходящие рёбра.
+
+    Args:
+        base: Исходящие рёбра базовой вершины.
+        arcs: Дополнительные виртуальные дуги.
+
+    Returns:
+        Объединённый набор рёбер.
+    """
     extra = _outgoing(arcs)
     return OutgoingEdges(
         targets=np.concatenate((base.targets, extra.targets)).astype(np.int32),
@@ -262,6 +445,11 @@ def _combine(base: OutgoingEdges, arcs: list[_Arc]) -> OutgoingEdges:
 
 
 def _empty() -> OutgoingEdges:
+    """Создаёт пустой набор исходящих рёбер.
+
+    Returns:
+        Массивы нулевой длины.
+    """
     return OutgoingEdges(
         targets=np.empty(0, dtype=np.int32),
         weights=np.empty(0, dtype=np.float64),

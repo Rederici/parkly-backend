@@ -1,3 +1,9 @@
+"""Загрузка дорожного графа из OSM XML.
+
+Модуль разбирает узлы и пути OSM, выделяет перекрёстки, объединяет промежуточные
+shape-точки в геометрию сегмента и определяет доступность и направление движения.
+"""
+
 import re
 from collections import Counter
 from collections.abc import Mapping
@@ -102,12 +108,36 @@ _SPEED_PATTERN = re.compile(r"(\d+(?:\.\d+)?)")
 
 @dataclass(frozen=True, slots=True)
 class _Way:
+    """Внутреннее представление OSM way.
+
+    Attributes:
+        identifier: Идентификатор way в OSM.
+        refs: Идентификаторы узлов в порядке way.
+        tags: Теги way.
+    """
+
     identifier: int
     refs: tuple[int, ...]
     tags: Mapping[str, str]
 
 
 def load_osm_xml(path: str | Path) -> RoadNetwork:
+    """Загружает дорожную сеть из OSM XML.
+
+    Файл читается потоково через `ElementTree.iterparse`, поэтому большие
+    экстракты не требуется целиком держать в памяти.
+
+    Args:
+        path: Путь к `.osm` файлу.
+
+    Returns:
+        Дорожная сеть, готовая для :func:`build_graph`.
+
+    Examples:
+        >>> network = load_osm_xml("map.osm")
+        >>> len(network.segments) > 0
+        True
+    """
     nodes: dict[int, tuple[float, float]] = {}
     ways: list[_Way] = []
     for _, element in ElementTree.iterparse(path, events=("end",)):
@@ -121,6 +151,17 @@ def load_osm_xml(path: str | Path) -> RoadNetwork:
 
 
 def parse_osm_xml(data: str | bytes) -> RoadNetwork:
+    """Разбирает OSM XML из строки или байтов.
+
+    Args:
+        data: Содержимое OSM XML.
+
+    Returns:
+        Дорожная сеть.
+
+    Examples:
+        >>> network = parse_osm_xml(osm_text)
+    """
     root = ElementTree.fromstring(data)
     nodes: dict[int, tuple[float, float]] = {}
     ways: list[_Way] = []
@@ -133,14 +174,38 @@ def parse_osm_xml(data: str | bytes) -> RoadNetwork:
 
 
 def _element_id(element: ElementTree.Element) -> int:
+    """Возвращает идентификатор XML-элемента OSM.
+
+    Args:
+        element: Элемент `node` или `way`.
+
+    Returns:
+        Целочисленный идентификатор.
+    """
     return int(element.attrib["id"])
 
 
 def _node_coordinates(element: ElementTree.Element) -> tuple[float, float]:
+    """Извлекает координаты OSM-узла.
+
+    Args:
+        element: XML-элемент `node`.
+
+    Returns:
+        Пару `(lat, lon)`.
+    """
     return float(element.attrib["lat"]), float(element.attrib["lon"])
 
 
 def _read_way(element: ElementTree.Element) -> _Way:
+    """Читает ссылки на узлы и теги OSM way.
+
+    Args:
+        element: XML-элемент `way`.
+
+    Returns:
+        Внутреннее представление way.
+    """
     refs = tuple(int(child.attrib["ref"]) for child in element.findall("nd"))
     tags = {child.attrib["k"]: child.attrib["v"] for child in element.findall("tag")}
     return _Way(identifier=_element_id(element), refs=refs, tags=tags)
@@ -150,6 +215,19 @@ def _build_network(
     nodes: Mapping[int, tuple[float, float]],
     ways: list[_Way],
 ) -> RoadNetwork:
+    """Преобразует разобранные OSM-элементы в дорожную сеть.
+
+    Узлы, используемые несколькими way или повторяющиеся внутри way,
+    становятся вершинами графа. Остальные узлы остаются shape-точками
+    геометрии сегмента.
+
+    Args:
+        nodes: Координаты OSM-узлов.
+        ways: Разобранные OSM way.
+
+    Returns:
+        Дорожная сеть.
+    """
     accepted = [way for way in ways if _is_routable(way.tags) and len(way.refs) >= 2]
     usage = Counter(ref for way in accepted for ref in way.refs)
 
@@ -188,6 +266,15 @@ def _build_network(
 
 
 def _is_routable(tags: Mapping[str, str]) -> bool:
+    """Проверяет, что way пригоден для маршрутизации.
+
+    Args:
+        tags: Теги way.
+
+    Returns:
+        `True`, если way содержит поддерживаемый `highway` и не является
+        строительным/площадным объектом.
+    """
     highway = tags.get("highway")
     if highway is None or highway in _EXCLUDED_HIGHWAYS:
         return False
@@ -197,6 +284,14 @@ def _is_routable(tags: Mapping[str, str]) -> bool:
 
 
 def _normalized_refs(way: _Way) -> tuple[int, ...]:
+    """Нормализует порядок узлов для oneway=-1.
+
+    Args:
+        way: OSM way.
+
+    Returns:
+        Узлы без подряд идущих дубликатов; для `oneway=-1` порядок развёрнут.
+    """
     refs = _dedupe_refs(way.refs)
     if way.tags.get("oneway", "").lower() in _REVERSE_VALUES:
         return tuple(reversed(refs))
@@ -204,6 +299,14 @@ def _normalized_refs(way: _Way) -> tuple[int, ...]:
 
 
 def _dedupe_refs(refs: tuple[int, ...]) -> tuple[int, ...]:
+    """Удаляет подряд идущие повторяющиеся ссылки на узлы.
+
+    Args:
+        refs: Ссылки на узлы.
+
+    Returns:
+        Кортеж без соседних дубликатов.
+    """
     result: list[int] = []
     for ref in refs:
         if not result or result[-1] != ref:
@@ -212,6 +315,18 @@ def _dedupe_refs(refs: tuple[int, ...]) -> tuple[int, ...]:
 
 
 def _split_way(refs: tuple[int, ...], usage: Mapping[int, int]) -> list[tuple[int, ...]]:
+    """Разбивает way на участки между значимыми узлами.
+
+    Значимыми считаются концы way и узлы, используемые более одного раза
+    (перекрёстки и разветвления).
+
+    Args:
+        refs: Ссылки на узлы.
+        usage: Количество использований каждого узла.
+
+    Returns:
+        Список участков; каждый участок содержит минимум два узла.
+    """
     if len(refs) < 2:
         return []
     breakpoints = [0]
@@ -221,17 +336,46 @@ def _split_way(refs: tuple[int, ...], usage: Mapping[int, int]) -> list[tuple[in
 
 
 def _geometry(chunk: tuple[int, ...], nodes: Mapping[int, tuple[float, float]]) -> Polyline | None:
+    """Строит геометрию участка way.
+
+    Args:
+        chunk: Участок way.
+        nodes: Координаты узлов.
+
+    Returns:
+        Ломаную или `None`, если хотя бы одного узла нет в данных.
+    """
     if any(ref not in nodes for ref in chunk):
         return None
     return tuple(LatLon(*nodes[ref]) for ref in chunk)
 
 
 def _location(ref: int, nodes: Mapping[int, tuple[float, float]]) -> LatLon:
+    """Возвращает координаты узла по идентификатору.
+
+    Args:
+        ref: Идентификатор OSM-узла.
+        nodes: Координаты узлов.
+
+    Returns:
+        Координаты :class:`LatLon`.
+    """
     lat, lon = nodes[ref]
     return LatLon(lat, lon)
 
 
 def _way_access(tags: Mapping[str, str]) -> tuple[frozenset[TravelMode], frozenset[TravelMode]]:
+    """Определяет доступность way по режимам и направлениям.
+
+    Учитывает общие и режимные теги доступа, oneway и отдельные правила
+    для пешеходов.
+
+    Args:
+        tags: Теги OSM way.
+
+    Returns:
+        Пару множеств режимов: доступные в прямом и обратном направлениях.
+    """
     highway = tags["highway"]
     direction = _one_way_direction(tags)
     if direction < 0:
@@ -263,6 +407,16 @@ def _way_access(tags: Mapping[str, str]) -> tuple[frozenset[TravelMode], frozens
 
 
 def _mode_allowed(tags: Mapping[str, str], keys: tuple[str, ...], default: bool) -> bool:
+    """Проверяет доступность режима по тегам OSM.
+
+    Args:
+        tags: Теги way.
+        keys: Ключи тегов в порядке приоритета.
+        default: Значение по умолчанию, если теги не заданы.
+
+    Returns:
+        `True`, если движение разрешено.
+    """
     for key in keys:
         value = tags.get(key)
         if value is not None:
@@ -275,6 +429,14 @@ def _mode_allowed(tags: Mapping[str, str], keys: tuple[str, ...], default: bool)
 
 
 def _one_way_direction(tags: Mapping[str, str]) -> int:
+    """Определяет направление oneway.
+
+    Args:
+        tags: Теги way.
+
+    Returns:
+        `1` для прямого oneway, `-1` для обратного, `0` для двустороннего.
+    """
     value = tags.get("oneway", "").lower()
     if value in _REVERSE_VALUES:
         return -1
@@ -290,6 +452,17 @@ def _one_way_direction(tags: Mapping[str, str]) -> int:
 
 
 def _parse_speed_limit(value: str | None) -> float | None:
+    """Разбирает значение `maxspeed`.
+
+    Поддерживает км/ч, mph и knots; специальные значения вроде `none`
+    игнорируются, а `walk` превращается в 5 км/ч.
+
+    Args:
+        value: Строка тега `maxspeed` или `None`.
+
+    Returns:
+        Ограничение в км/ч или `None`.
+    """
     if value is None:
         return None
     normalized = value.strip().lower()

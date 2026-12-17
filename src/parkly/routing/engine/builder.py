@@ -1,3 +1,9 @@
+"""Построение CSR-графа из нейтрального описания дорожной сети.
+
+Модуль не знает, откуда пришли данные (OSM, синтетический граф или другая система):
+на вход подаётся :class:`RoadNetwork`, на выходе получается неизменяемый :class:`CsrGraph`.
+"""
+
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -20,6 +26,30 @@ def build_graph(
     network: RoadNetwork,
     profiles: TravelProfiles = DEFAULT_PROFILES,
 ) -> CsrGraph:
+    """Строит неизменяемый CSR-граф из описания дорожной сети.
+
+    Для каждого сегмента создаются направленные рёбра: прямое ребро идёт от
+    `source` к `target`, обратное — наоборот. Ребро создаётся только для тех
+    режимов, которым разрешено движение в соответствующем направлении.
+
+    Args:
+        network: Нейтральное описание дорожных узлов и сегментов.
+        profiles: Профили режимов передвижения. По умолчанию используются
+            `DRIVING` и `WALKING`.
+
+    Returns:
+        Готовый CSR-граф с топологией, весами по режимам и ссылками на геометрию.
+
+    Raises:
+        ValueError: Если сеть пуста, содержит дублирующиеся идентификаторы,
+            ссылается на отсутствующую вершину или не содержит ни одного ребра.
+
+    Examples:
+        >>> graph = build_graph(network)
+        >>> view = graph.view(TravelMode.DRIVING)
+        >>> view.outgoing(0).targets.shape
+        (2,)
+    """
     if not network.nodes:
         raise ValueError("Дорожная сеть не содержит вершин")
     if not network.segments:
@@ -125,6 +155,17 @@ def build_graph(
 
 
 def _index_nodes(network: RoadNetwork) -> dict[NodeKey, int]:
+    """Сопоставляет внешние идентификаторы узлов и индексы CSR.
+
+    Args:
+        network: Дорожная сеть с вершинами.
+
+    Returns:
+        Словарь `внешний ключ -> индекс вершины в CSR`.
+
+    Raises:
+        ValueError: Если идентификаторы вершин повторяются.
+    """
     result: dict[NodeKey, int] = {}
     for index, node in enumerate(network.nodes):
         if node.key in result:
@@ -134,6 +175,18 @@ def _index_nodes(network: RoadNetwork) -> dict[NodeKey, int]:
 
 
 def _require_node(index: Mapping[NodeKey, int], key: NodeKey) -> int:
+    """Возвращает индекс вершины по внешнему ключу.
+
+    Args:
+        index: Результат :func:`_index_nodes`.
+        key: Внешний идентификатор вершины.
+
+    Returns:
+        Плотный индекс вершины в графе.
+
+    Raises:
+        ValueError: Если вершина отсутствует в сети.
+    """
     try:
         return index[key]
     except KeyError:
@@ -146,6 +199,17 @@ def _edge_times(
     profiles: TravelProfiles,
     mode: TravelMode,
 ) -> list[float]:
+    """Считает время прохождения каждого сегмента для одного режима.
+
+    Args:
+        geometry: Хранилище геометрии сегментов.
+        network: Дорожная сеть.
+        profiles: Набор профилей передвижения.
+        mode: Режим, для которого нужны времена.
+
+    Returns:
+        Список времён в секундах в порядке сегментов сети.
+    """
     profile = profiles.get(mode)
     result: list[float] = []
     for segment_index, segment in enumerate(network.segments):
@@ -176,6 +240,29 @@ def _append_edge(
     road_class: RoadClass,
     speed_limit: float | None,
 ) -> None:
+    """Добавляет одно направленное ребро во временные списки сборки.
+
+    Args:
+        sources: Источники рёбер.
+        targets: Цели рёбер.
+        segment_ids: Индексы сегментов для рёбер.
+        reversed_flags: Признаки обратного направления.
+        lengths: Длины рёбер в метрах.
+        access_masks: Битмаски доступных режимов.
+        road_classes: Коды классов дорог.
+        speed_limits: Ограничения скорости.
+        weights: Времена прохождения по режимам.
+        source: Индекс начальной вершины.
+        target: Индекс конечной вершины.
+        segment_index: Индекс исходного сегмента.
+        is_reversed: Идёт ли ребро против геометрии сегмента.
+        access: Режимы, доступные в этом направлении.
+        length: Длина ребра в метрах.
+        mode_times: Времена сегментов по режимам.
+        mode_bits: Бит режима для маски доступности.
+        road_class: Класс дороги.
+        speed_limit: Ограничение скорости в км/ч или `None`.
+    """
     sources.append(source)
     targets.append(target)
     segment_ids.append(segment_index)
@@ -208,10 +295,42 @@ def _assemble_graph(
     segment_sources: list[int],
     segment_targets: list[int],
 ) -> CsrGraph:
+    """Собирает временные списки рёбер в массивы CSR.
+
+    Args:
+        node_lat: Широты вершин.
+        node_lon: Долготы вершин.
+        geometry: Хранилище геометрии сегментов.
+        sources: Источники рёбер.
+        targets: Цели рёбер.
+        segment_ids: Индексы сегментов для рёбер.
+        reversed_flags: Признаки обратного направления.
+        lengths: Длины рёбер.
+        access_masks: Битмаски доступных режимов.
+        road_classes: Коды классов дорог.
+        speed_limits: Ограничения скорости.
+        weights: Времена прохождения по режимам.
+        mode_bits: Биты режимов.
+        max_speed_mps: Максимальные скорости режимов.
+        segment_keys: Внешние идентификаторы сегментов.
+        segment_sources: Начальные вершины сегментов.
+        segment_targets: Конечные вершины сегментов.
+
+    Returns:
+        Неизменяемый CSR-граф.
+    """
     source_array = np.asarray(sources, dtype=np.int32)
     order = np.argsort(source_array, kind="stable")
 
     def ordered(values: list[float] | list[int] | list[bool]) -> np.ndarray:
+        """Упорядочивает временный список по порядку рёбер.
+
+        Args:
+            values: Значения атрибута для каждого ребра.
+
+        Returns:
+            Массив значений в порядке CSR.
+        """
         return np.asarray(values)[order]
 
     sorted_sources = source_array[order]
@@ -252,5 +371,13 @@ def _assemble_graph(
 
 
 def _freeze[T: np.generic](array: np.ndarray) -> np.ndarray:
+    """Запрещает запись в numpy-массив и возвращает его.
+
+    Args:
+        array: Массив, который должен стать неизменяемым.
+
+    Returns:
+        Тот же массив с флагом `writeable=False`.
+    """
     array.flags.writeable = False
     return array

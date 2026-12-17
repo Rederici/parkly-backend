@@ -1,3 +1,9 @@
+"""Алгоритмы поиска кратчайшего пути: Dijkstra и A*.
+
+Алгоритмы работают с протоколом :class:`SearchGraph` и не зависят от CSR или R-tree.
+Критерий оптимизации задаётся весами рёбер, а расстояние накапливается отдельно.
+"""
+
 import heapq
 import math
 from collections.abc import Collection
@@ -17,19 +23,64 @@ type Int64Array = NDArray[np.int64]
 
 
 class SearchGraph(Protocol):
-    @property
-    def node_count(self) -> int: ...
+    """Интерфейс графа, необходимый алгоритмам поиска.
+
+    Протокол намеренно не зависит от CSR, R-tree или виртуального графа.
+    """
 
     @property
-    def max_speed_mps(self) -> float: ...
+    def node_count(self) -> int:
+        """Возвращает количество вершин.
 
-    def outgoing(self, node: int) -> OutgoingEdges: ...
+        Returns:
+            Число вершин в графе.
+        """
+        ...
 
-    def location(self, node: int) -> LatLon: ...
+    @property
+    def max_speed_mps(self) -> float:
+        """Возвращает верхний предел скорости.
+
+        Returns:
+            Максимальная скорость в м/с для построения допустимой эвристики.
+        """
+        ...
+
+    def outgoing(self, node: int) -> OutgoingEdges:
+        """Возвращает исходящие рёбра вершины.
+
+        Args:
+            node: Индекс вершины.
+
+        Returns:
+            Набор исходящих рёбер.
+        """
+        ...
+
+    def location(self, node: int) -> LatLon:
+        """Возвращает координаты вершины.
+
+        Args:
+            node: Индекс вершины.
+
+        Returns:
+            Координаты вершины.
+        """
+        ...
 
 
 @dataclass(frozen=True, slots=True)
 class SearchResult:
+    """Результат поиска пути.
+
+    Attributes:
+        source: Индекс начальной вершины.
+        costs: Стоимости достижения вершин.
+        distances: Накопленные расстояния в метрах.
+        predecessors: Предыдущая вершина для каждой достигнутой.
+        predecessor_edges: Ребро, по которому пришли в вершину.
+    """
+
     source: int
     costs: FloatArray
     distances: FloatArray
@@ -37,9 +88,26 @@ class SearchResult:
     predecessor_edges: Int64Array
 
     def reached(self, node: int) -> bool:
+        """Проверяет, достижима ли вершина.
+
+        Args:
+            node: Индекс вершины.
+
+        Returns:
+            `True`, если стоимость конечна.
+        """
         return math.isfinite(float(self.costs[node]))
 
     def path_edges(self, target: int) -> tuple[int, ...]:
+        """Восстанавливает последовательность рёбер пути.
+
+        Args:
+            target: Индекс целевой вершины.
+
+        Returns:
+            Идентификаторы рёбер от источника до цели; пустой кортеж, если путь
+            не найден или источник совпадает с целью.
+        """
         if not self.reached(target):
             return ()
         edges: list[int] = []
@@ -61,6 +129,26 @@ def dijkstra(
     targets: Collection[int] | None = None,
     max_cost: float = math.inf,
 ) -> SearchResult:
+    """Ищет кратчайшие пути от одной вершины.
+
+    Поддерживает одну или несколько целей и ограничение максимальной
+    стоимости. Если цели не заданы, обход продолжается до исчерпания
+    очереди или `max_cost`.
+
+    Args:
+        graph: Граф с исходящими рёбрами.
+        source: Начальная вершина.
+        targets: Необязательные целевые вершины.
+        max_cost: Максимальная допустимая стоимость пути.
+
+    Returns:
+        :class:`SearchResult` с массивами стоимостей и предшественников.
+
+    Examples:
+        >>> result = dijkstra(view, source, targets={target})
+        >>> result.reached(target)
+        True
+    """
     costs, distances, predecessors, predecessor_edges = _new_search(graph)
     costs[source] = 0.0
     distances[source] = 0.0
@@ -107,6 +195,25 @@ def a_star(
     *,
     max_cost: float = math.inf,
 ) -> SearchResult:
+    """Ищет кратчайший путь между двумя вершинами алгоритмом A*.
+
+    Эвристика — расстояние по прямой, делённое на верхний предел скорости.
+    Она допустима и согласована для неотрицательных весов.
+
+    Args:
+        graph: Граф с исходящими рёбрами.
+        source: Начальная вершина.
+        target: Целевая вершина.
+        max_cost: Максимальная допустимая стоимость пути.
+
+    Returns:
+        :class:`SearchResult`; если путь не найден, стоимость цели бесконечна.
+
+    Examples:
+        >>> result = a_star(view, source, target)
+        >>> result.path_edges(target)
+        (0, 4, 7)
+    """
     costs, distances, predecessors, predecessor_edges = _new_search(graph)
     costs[source] = 0.0
     distances[source] = 0.0
@@ -142,12 +249,30 @@ def a_star(
 
 
 def heuristic(graph: SearchGraph, node: int, target_location: LatLon) -> float:
+    """Оценивает оставшееся время пути до цели.
+
+    Args:
+        graph: Граф с координатами вершин.
+        node: Текущая вершина.
+        target_location: Координаты цели.
+
+    Returns:
+        Нижняя оценка времени в секундах.
+    """
     if graph.max_speed_mps <= 0.0:
         return 0.0
     return haversine_m(graph.location(node), target_location) / graph.max_speed_mps
 
 
 def _new_search(graph: SearchGraph) -> tuple[FloatArray, FloatArray, Int64Array, Int64Array]:
+    """Создаёт массивы состояния поиска.
+
+    Args:
+        graph: Граф, для которого выполняется поиск.
+
+    Returns:
+        Кортеж `(costs, distances, predecessors, predecessor_edges)`.
+    """
     shape = graph.node_count
     return (
         np.full(shape, np.inf, dtype=np.float64),
@@ -164,6 +289,18 @@ def _result(
     predecessors: Int64Array,
     predecessor_edges: Int64Array,
 ) -> SearchResult:
+    """Фиксирует массивы результата и создаёт :class:`SearchResult`.
+
+    Args:
+        source: Начальная вершина.
+        costs: Стоимости достижения.
+        distances: Расстояния.
+        predecessors: Предшествующие вершины.
+        predecessor_edges: Предшествующие рёбра.
+
+    Returns:
+        Неизменяемый результат поиска.
+    """
     costs.flags.writeable = False
     distances.flags.writeable = False
     predecessors.flags.writeable = False

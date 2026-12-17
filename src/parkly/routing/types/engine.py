@@ -1,3 +1,8 @@
+"""Доменные типы Routing Engine.
+
+Модуль содержит общие модели, которые используют и адаптер Valhalla, и локальный движок.
+"""
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -101,6 +106,24 @@ class Matrix:
 
 @dataclass(frozen=True, slots=True)
 class EngineStatus:
+    """Состояние движка маршрутизации.
+
+    Поля `version`, `tileset_last_modified` и `raw` сохранены для
+    совместимости с HTTP-адаптером Valhalla. Локальный движок заполняет
+    также явные признаки инициализации и размеры графа.
+
+    Attributes:
+        version: Версия движка или `None`.
+        tileset_last_modified: Время изменения тайлов для Valhalla или `None`.
+        raw: Исходный ответ/снимок состояния движка.
+        initialized: Полностью ли инициализирован движок.
+        graph_loaded: Загружен ли дорожный граф.
+        spatial_index_ready: Доступен ли пространственный индекс.
+        node_count: Количество вершин графа.
+        edge_count: Количество направленных рёбер.
+        errors: Ошибки инициализации или загрузки.
+    """
+
     version: str | None
     tileset_last_modified: int | None
     raw: dict[str, object]

@@ -1,3 +1,9 @@
+"""Сборка доменного маршрута из результата поиска.
+
+Модуль восстанавливает последовательность рёбер, склеивает их геометрию и
+суммирует время и расстояние.
+"""
+
 from datetime import timedelta
 
 from parkly.routing.exceptions import GeometryBuildError
@@ -8,6 +14,12 @@ from .virtual import VirtualGraph
 
 
 class RouteBuilder:
+    """Собирает доменный маршрут из найденного пути.
+
+    Класс не ищет путь: он получает готовый :class:`SearchResult` и
+    склеивает геометрию traversed-рёбер.
+    """
+
     def build(
         self,
         graph: VirtualGraph,
@@ -17,6 +29,21 @@ class RouteBuilder:
         start: LatLon,
         end: LatLon,
     ) -> Route:
+        """Строит маршрут по последовательности рёбер.
+
+        Args:
+            graph: Виртуальный граф, по которому выполнялся поиск.
+            result: Результат поиска.
+            target: Целевая вершина.
+            start: Координаты начала маршрута.
+            end: Координаты конца маршрута.
+
+        Returns:
+            Доменный :class:`Route`.
+
+        Raises:
+            GeometryBuildError: Если геометрию ребра не удалось восстановить.
+        """
         points: list[LatLon] = []
         distance_m = 0.0
         duration_s = 0.0
@@ -44,6 +71,12 @@ class RouteBuilder:
 
 
 def _extend(points: list[LatLon], polyline: tuple[LatLon, ...]) -> None:
+    """Добавляет точки ломаной без соседних дубликатов.
+
+    Args:
+        points: Накопитель точек.
+        polyline: Добавляемая ломаная.
+    """
     for point in polyline:
         if not points or points[-1] != point:
             points.append(point)

@@ -1,3 +1,9 @@
+"""Построение матриц времени и расстояний между наборами координат.
+
+Для каждого источника выполняется один поиск Dijkstra по общему виртуальному графу,
+поэтому отдельные запросы для каждой пары source-target не нужны.
+"""
+
 from collections.abc import Sequence
 from datetime import timedelta
 
@@ -11,7 +17,22 @@ from .virtual import VirtualGraphBuilder
 
 
 class MatrixBuilder:
+    """Построитель матриц времени и расстояний.
+
+    Args:
+        graph: CSR-граф.
+        resolver: Резолвер координат.
+        config: Настройки движка.
+    """
+
     def __init__(self, graph: CsrGraph, resolver: GraphResolver, config: RoutingConfig) -> None:
+        """Сохраняет зависимости построителя.
+
+        Args:
+            graph: CSR-граф.
+            resolver: Резолвер координат.
+            config: Настройки движка.
+        """
         self._graph = graph
         self._resolver = resolver
         self._config = config
@@ -24,6 +45,24 @@ class MatrixBuilder:
         *,
         view: CsrView,
     ) -> Matrix:
+        """Строит матрицу между источниками и целями.
+
+        Все координаты привязываются один раз, затем для каждого источника
+        запускается один Dijkstra с множеством целей.
+
+        Args:
+            sources: Начальные точки.
+            targets: Конечные точки.
+            mode: Режим передвижения.
+            view: Представление графа с актуальными весами.
+
+        Returns:
+            Матрица стоимостей; недостижимые пары содержат `None`.
+
+        Raises:
+            ValueError: Если один из наборов пуст.
+            SnapFailed: Если координату не удалось привязать.
+        """
         if not sources or not targets:
             raise ValueError("sources и targets не должны быть пустыми")
 
@@ -52,6 +91,15 @@ class MatrixBuilder:
 
 
 def _travel_cost(result: SearchResult, target: int) -> TravelCost | None:
+    """Преобразует результат поиска в доменную стоимость.
+
+    Args:
+        result: Результат Dijkstra.
+        target: Индекс целевой вершины.
+
+    Returns:
+        :class:`TravelCost` или `None`, если цель недостижима.
+    """
     if not result.reached(target):
         return None
     return TravelCost(

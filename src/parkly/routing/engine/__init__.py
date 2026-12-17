@@ -1,3 +1,10 @@
+"""Публичный API локального Routing Engine.
+
+Пакет объединяет хранение дорожного графа в CSR, пространственный индекс R-tree,
+привязку координат, алгоритмы Dijkstra/A* и построение маршрутов и матриц.
+Основная точка входа — :class:`LocalRoutingEngine`.
+"""
+
 from .builder import ROAD_CLASS_ORDER, build_graph
 from .config import RoutingConfig, SearchAlgorithm
 from .csr import CsrGraph, CsrView, EdgeInfo, OutgoingEdges
