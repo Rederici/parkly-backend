@@ -395,7 +395,10 @@ def _way_access(tags: Mapping[str, str]) -> tuple[frozenset[TravelMode], frozens
 
     if walking:
         foot_one_way = tags.get("oneway:foot", "").lower()
-        if direction == 0 or foot_one_way in _TWO_WAY_VALUES or foot_one_way not in _ONE_WAY_VALUES:
+        allows_walking_both_ways = (
+            direction == 0 or foot_one_way in _TWO_WAY_VALUES or foot_one_way not in _ONE_WAY_VALUES
+        )
+        if allows_walking_both_ways:
             forward.add(TravelMode.WALKING)
             backward.add(TravelMode.WALKING)
         elif direction > 0:
